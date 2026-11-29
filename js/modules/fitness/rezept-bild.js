@@ -1,6 +1,7 @@
 // Gezeichnete Rezeptbilder – aus den Zutaten erzeugt, komplett offline, für jedes Rezept immer gleich.
-// Draufsicht auf Schüssel, Teller oder Brett (bzw. Glas bei Shakes) auf einem Tisch: Grundfarbe aus der
-// Hauptzutat (Sauce, Brei, Suppe …), darauf die übrigen Zutaten als Toppings in ihrer typischen Form.
+// Stil wie ein Food-Foto von oben: dunkler Holztisch, Leinenserviette, Garnitur daneben, glasierte Keramik
+// (Schüssel/Teller), Brett oder Glas; Grundfarbe aus der Hauptzutat mit Struktur (feTurbulence), Toppings
+// mit kleinem Schatten, Glanzlichter, weicher Dampf, Vignette. Pro Rezept immer gleich (fester Zufall).
 
 import { INGREDIENTS } from './food-data.js';
 
@@ -67,6 +68,7 @@ function vesselOf(r) {
   const s = `${r.id} ${r.name}`.toLowerCase();
   if (/shake|smoothie(?!-bowl)/.test(s) && !/bowl/.test(s)) return 'glass';
   if (/toast|brot|wrap|gyros|sticks|apfel-erdnuss|energy|snack/.test(s) && !/edamame-nudel/.test(s)) return 'board';
+  if (r.ing.length <= 3) return 'bowl';   // kleine Snacks (Edamame, Kichererbsen) im Schälchen statt verloren auf dem Brett
   if (/suppe|curry|dal|chili|bowl|risotto|porridge|oats|pudding|joghurt|salat|bolognese|nudelsuppe|creme/.test(s)) return 'bowl';
   return 'plate';
 }
@@ -108,41 +110,41 @@ function ring(x, y, s, color) {
 function sprinkle(x, y, s, color) {
   return el('ellipse', { cx: x, cy: y, rx: 1.4 * s, ry: 0.9 * s, fill: color });
 }
-function noodles(cx, cy, R, color, rand) {
+function noodles(cx, cy, R, color, rand, k = 1) {
   const g = el('g', { fill: 'none', 'stroke-linecap': 'round' });
   const dark = mix(color, '#7a4a1a', 0.25); const light = mix(color, '#ffffff', 0.45);
-  for (let i = 0; i < 26; i++) {
-    const a = rand() * Math.PI * 2; const d = Math.sqrt(rand()) * R * 0.7;
+  for (let i = 0; i < 30; i++) {
+    const a = rand() * Math.PI * 2; const d = Math.sqrt(rand()) * R * 0.75;
     const x = cx + Math.cos(a) * d; const y = cy + Math.sin(a) * d * 0.9;
-    const w = 6 + rand() * 9; const k = -5 + rand() * 10; const rot = rand() * 180;
-    const path = `M${(x - w).toFixed(1)} ${y.toFixed(1)} q${(w / 2).toFixed(1)} ${k.toFixed(1)} ${w.toFixed(1)} 0 t${w.toFixed(1)} 0`;
-    g.append(el('path', { d: path, stroke: dark, 'stroke-width': 4.6, transform: `rotate(${rot} ${x} ${y})` }));
-    g.append(el('path', { d: path, stroke: color, 'stroke-width': 3.6, transform: `rotate(${rot} ${x} ${y})` }));
+    const w = (6 + rand() * 9) * k; const bend = (-5 + rand() * 10) * k; const rot = rand() * 180;
+    const path = `M${(x - w).toFixed(1)} ${y.toFixed(1)} q${(w / 2).toFixed(1)} ${bend.toFixed(1)} ${w.toFixed(1)} 0 t${w.toFixed(1)} 0`;
+    g.append(el('path', { d: path, stroke: dark, 'stroke-width': 4.6 * k, transform: `rotate(${rot} ${x} ${y})` }));
+    g.append(el('path', { d: path, stroke: color, 'stroke-width': 3.6 * k, transform: `rotate(${rot} ${x} ${y})` }));
     g.append(el('path', { d: path, stroke: light, 'stroke-width': 1, opacity: 0.7, transform: `rotate(${rot} ${x} ${y}) translate(-0.6 -0.8)` }));
   }
   return g;
 }
-function grains(cx, cy, R, color, rand) {
+function grains(cx, cy, R, color, rand, k = 1, count = 80) {
   const g = el('g');
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < count; i++) {
     const a = rand() * Math.PI * 2; const d = Math.sqrt(rand()) * R;
-    g.append(el('ellipse', { cx: cx + Math.cos(a) * d, cy: cy + Math.sin(a) * d, rx: 2.2, ry: 1, fill: color, transform: `rotate(${rand() * 180} ${cx + Math.cos(a) * d} ${cy + Math.sin(a) * d})` }));
+    g.append(el('ellipse', { cx: cx + Math.cos(a) * d, cy: cy + Math.sin(a) * d, rx: 2.2 * k, ry: 1 * k, fill: color, transform: `rotate(${rand() * 180} ${cx + Math.cos(a) * d} ${cy + Math.sin(a) * d})` }));
   }
   return g;
 }
-function drizzle(cx, cy, R, color, rand) {
+function drizzle(cx, cy, R, color, rand, k = 1) {
   let d = `M${cx - R * 0.7} ${cy - R * 0.3}`;
   for (let i = 0; i < 4; i++) d += ` q${R * 0.2} ${(rand() - 0.5) * R * 0.9} ${R * 0.35} ${(rand() - 0.2) * R * 0.25}`;
-  return el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2.6, 'stroke-linecap': 'round', opacity: 0.9 });
+  return el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2.6 * k, 'stroke-linecap': 'round', opacity: 0.9 });
 }
 
 /** Punkte in einem Kreis verteilen, nicht zu dicht. */
-function spots(n, cx, cy, R, rand, taken) {
+function spots(n, cx, cy, R, rand, taken, k = 1) {
   const out = [];
   for (let i = 0, guard = 0; out.length < n && guard < n * 40; guard++) {
     const a = rand() * Math.PI * 2; const d = Math.sqrt(rand()) * R;
     const p = [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
-    if (taken.some(([x, y]) => (x - p[0]) ** 2 + (y - p[1]) ** 2 < 70)) continue;
+    if (taken.some(([x, y]) => (x - p[0]) ** 2 + (y - p[1]) ** 2 < 70 * k * k)) continue;
     taken.push(p); out.push(p); i++;
   }
   return out;
@@ -155,71 +157,184 @@ function toppingsFor(r) {
     .sort((a, b) => b[1] - a[1]);
 }
 
-function drawFood(g, r, cx, cy, R, rand) {
+function drawFood(g, r, cx, cy, R, rand, id) {
+  const k = Math.max(0.75, R / 40);          // Stücke wachsen mit der Portion
   const list = toppingsFor(r);
   // Grundmasse: schwerste base-Zutat; Kokosmilch hellt auf
-  const bases = list.filter(([id]) => LOOK[id][1] === 'base');
+  const bases = list.filter(([i]) => LOOK[i][1] === 'base');
   let baseColor = bases[0] ? LOOK[bases[0][0]][0] : null;
-  if (baseColor && bases.some(([id]) => id === 'kokosmilch') && bases[0][0] !== 'kokosmilch') baseColor = mix(baseColor, '#f4ecd9', 0.35);
-  const grainIng = list.find(([id]) => LOOK[id][1] === 'grain');
-  const noodleIng = list.find(([id]) => LOOK[id][1] === 'noodle');
+  const creamy = bases.some(([i]) => ['kokosmilch', 'sojajoghurt'].includes(i)) && bases[0] && !['kokosmilch', 'sojajoghurt', 'sojadrink'].includes(bases[0][0]);
+  if (baseColor && creamy) baseColor = mix(baseColor, '#f4ecd9', 0.25);
+  // Helle Grundmassen (Joghurt, Pflanzendrink) mit Haferflocken/Chia → cremig-beige statt grau
+  if (baseColor && ['sojajoghurt', 'sojadrink', 'kokosmilch'].includes(bases[0]?.[0])) {
+    if (list.some(([i]) => i === 'haferflocken')) baseColor = '#e2cc9f';
+    else if (list.some(([i]) => i === 'chiasamen')) baseColor = '#e8dcc4';
+    else if (list.some(([i]) => i === 'kakao')) baseColor = '#8a5a3c';
+    else baseColor = '#f3ead8';
+  }
+  const grainIng = list.find(([i]) => LOOK[i][1] === 'grain');
+  const noodleIng = list.find(([i]) => LOOK[i][1] === 'noodle');
+  const tex = id ? `url(#${id}-tex)` : null;
   if (baseColor) {
-    g.append(el('circle', { cx, cy, r: R, fill: baseColor }));
-    g.append(el('circle', { cx: cx - R * 0.3, cy: cy - R * 0.35, r: R * 0.45, fill: 'rgba(255,255,255,.12)' }));
+    // Sauce mit Tiefe: dunkler Rand, heller Kern, Struktur
+    g.append(el('circle', { cx, cy, r: R * 1.05, fill: mix(baseColor, '#3a1c0c', 0.28), filter: tex }));
+    g.append(el('circle', { cx: cx - R * 0.08, cy: cy - R * 0.06, r: R * 0.86, fill: baseColor, filter: tex }));
+    g.append(el('circle', { cx: cx - R * 0.2, cy: cy - R * 0.22, r: R * 0.5, fill: mix(baseColor, '#ffffff', 0.12), opacity: 0.8 }));
+    if (creamy) {   // Kokos-/Joghurt-Schlieren
+      const w = mix('#fbf6ea', baseColor, 0.12);
+      g.append(el('path', { d: `M${cx - R * 0.55} ${cy + R * 0.1} c${R * 0.25} ${-R * 0.35} ${R * 0.55} ${R * 0.3} ${R * 0.8} ${-R * 0.05} s${R * 0.3} ${R * 0.25} ${R * 0.35} ${R * 0.05}`, fill: 'none', stroke: w, 'stroke-width': 2.4 * k, 'stroke-linecap': 'round', opacity: 0.9 }));
+    }
+  }
+  if (baseColor && list.some(([i]) => i === 'haferflocken')) {   // Haferflocken sichtbar machen
+    for (let i = 0; i < 46; i++) {
+      const a = rand() * Math.PI * 2; const d = Math.sqrt(rand()) * R * 0.95;
+      const x = cx + Math.cos(a) * d; const y = cy + Math.sin(a) * d;
+      g.append(el('ellipse', { cx: x, cy: y, rx: (2.2 + rand() * 1.4) * k, ry: (1.5 + rand()) * k, fill: i % 3 ? mix(baseColor, '#fff7e6', 0.45) : mix(baseColor, '#8a6232', 0.2), transform: `rotate(${rand() * 180} ${x} ${y})`, opacity: 0.9 }));
+    }
   }
   if (grainIng) {
-    const gr = baseColor ? R * 0.45 : R * 0.85;
-    const gx = baseColor ? cx + R * 0.35 : cx; const gy = baseColor ? cy + R * 0.25 : cy;
-    g.append(el('circle', { cx: gx, cy: gy, r: gr, fill: LOOK[grainIng[0]][0] }));
-    g.append(grains(gx, gy, gr * 0.95, mix(LOOK[grainIng[0]][0], '#ffffff', 0.45), rand));
+    const gr = baseColor ? R * 0.5 : R * 0.95;
+    const gx = baseColor ? cx + R * 0.32 : cx; const gy = baseColor ? cy + R * 0.22 : cy;
+    const c = LOOK[grainIng[0]][0];
+    g.append(el('circle', { cx: gx, cy: gy, r: gr, fill: mix(c, '#000000', 0.08), filter: tex }));
+    g.append(grains(gx, gy, gr * 0.95, mix(c, '#ffffff', 0.5), rand, k));
+    g.append(grains(gx, gy, gr * 0.9, mix(c, '#8a6a3a', 0.25), rand, k * 0.9, 30));
   }
-  if (noodleIng) g.append(noodles(cx, cy, R, LOOK[noodleIng[0]][0], rand));
+  if (noodleIng) g.append(noodles(cx, cy, R, LOOK[noodleIng[0]][0], rand, k));
 
+  const pieces = el('g', { filter: id ? `url(#${id}-pc)` : null });
+  g.append(pieces);
   const taken = [];
-  const top = list.filter(([id]) => !['base', 'grain', 'noodle', 'bread'].includes(LOOK[id][1])).slice(0, 6);
-  top.forEach(([id, grams], idx) => {
-    const [color, form] = LOOK[id];
+  const top = list.filter(([i]) => !['base', 'grain', 'noodle', 'bread'].includes(LOOK[i][1])).slice(0, 6);
+  top.forEach(([zid, grams], idx) => {
+    const [color, form] = LOOK[zid];
     const few = top.length <= 2;
-    const n = form === 'sprinkle' ? 0 : Math.max(2, Math.min(few ? 16 : 7, Math.round(grams / (few ? 12 : 28)) + (idx < 2 ? 2 : 0)));
-    const s = 0.9 + rand() * 0.3;
+    const n = form === 'sprinkle' ? 0 : Math.max(2, Math.min(few ? 14 : 7, Math.round(grams / (few ? 12 : 28)) + (idx < 2 ? 2 : 0)));
+    const s = (0.9 + rand() * 0.3) * k;
     if (form === 'sprinkle') {
-      for (let i = 0; i < 26; i++) { const a = rand() * Math.PI * 2; const d = Math.sqrt(rand()) * R * 0.85; g.append(sprinkle(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1 + rand() * 0.6, color)); }
+      for (let i = 0; i < 30; i++) { const a = rand() * Math.PI * 2; const d = Math.sqrt(rand()) * R * 0.85; g.append(sprinkle(cx + Math.cos(a) * d, cy + Math.sin(a) * d, (1 + rand() * 0.6) * k, color)); }
       return;
     }
-    if (form === 'drizzle') { g.append(drizzle(cx, cy + (idx - 2) * 4, R, color, rand)); return; }
-    for (const [x, y] of spots(n, cx, cy, R * 0.78, rand, taken)) {
+    if (form === 'drizzle') { g.append(drizzle(cx, cy + (idx - 2) * 4 * k, R, color, rand, k)); return; }
+    for (const [x, y] of spots(n, cx, cy, R * 0.78, rand, taken, k)) {
       const rot = rand() * 360;
-      if (form === 'leaf') g.append(leaf(x, y, s * 1.1, rot, color));
-      else if (form === 'chunk') g.append(chunk(x, y, s, rot, color));
-      else if (form === 'round') g.append(round(x, y, s, color));
-      else if (form === 'floret') g.append(floret(x, y, s, color));
-      else if (form === 'slice') g.append(slice(x, y, s, rot, color, id === 'avocado' || id === 'apfel' || id === 'zitrone' || id === 'limette'));
-      else if (form === 'ring') g.append(ring(x, y, s, color));
+      if (form === 'leaf') pieces.append(leaf(x, y, s * 1.1, rot, color));
+      else if (form === 'chunk') pieces.append(chunk(x, y, s, rot, color));
+      else if (form === 'round') pieces.append(round(x, y, s, color));
+      else if (form === 'floret') pieces.append(floret(x, y, s, color));
+      else if (form === 'slice') pieces.append(slice(x, y, s, rot, color, ['avocado', 'apfel', 'zitrone', 'limette'].includes(zid)));
+      else if (form === 'ring') pieces.append(ring(x, y, s, color));
     }
   });
   // frische Kräuter obendrauf
-  if (!/shake|pudding|oats|porridge|balls|quark|joghurt/.test(r.id)) {
-    for (let i = 0; i < 3; i++) {
-      const a = rand() * Math.PI * 2; const d = rand() * R * 0.5;
-      g.append(leaf(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 0.45, rand() * 360, '#4f9a3a'));
+  if (!/shake|pudding|oats|porridge|balls|quark|joghurt|skyr/.test(r.id)) {
+    for (let i = 0; i < 4; i++) {
+      const a = rand() * Math.PI * 2; const d = rand() * R * 0.55;
+      pieces.append(leaf(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 0.5 * k, rand() * 360, i % 2 ? '#3f8a2f' : '#5aa83f'));
     }
   }
 }
 
-function defsFor(id, hue) {
+// Keramik: gedeckte Glasuren, wie auf Food-Fotos
+const GLAZES = [
+  ['#2f3a44', '#465563'],   // Schiefer
+  ['#ece6da', '#fbf8f2'],   // Creme
+  ['#3a3633', '#56504b'],   // Anthrazit
+  ['#7d9188', '#a2b4ab'],   // Salbei
+  ['#c8b296', '#e2d3bd'],   // Sand
+  ['#a8573c', '#c6795c'],   // Terrakotta
+];
+const TABLES = [
+  ['#4a3324', '#2c1d14'],   // dunkles Holz
+  ['#6b4a31', '#3e2a1c'],   // Nussbaum
+  ['#3b3f44', '#24272b'],   // Schiefer
+  ['#8a6a4c', '#5a412d'],   // helles Eichenholz
+];
+
+function defsFor(id, hue, rand) {
+  const [t1, t2] = TABLES[Math.floor(rand() * TABLES.length)];
   return el('defs', null,
-    el('radialGradient', { id: `${id}-tbl`, cx: '35%', cy: '30%', r: '85%' },
-      el('stop', { offset: '0', 'stop-color': `hsl(${hue} 38% 82%)` }),
-      el('stop', { offset: '1', 'stop-color': `hsl(${hue} 30% 62%)` })),
-    el('radialGradient', { id: `${id}-plate`, cx: '40%', cy: '35%', r: '70%' },
-      el('stop', { offset: '0', 'stop-color': '#ffffff' }),
-      el('stop', { offset: '1', 'stop-color': '#e6e1d8' })),
+    el('linearGradient', { id: `${id}-tbl`, x1: '0', y1: '0', x2: '1', y2: '1' },
+      el('stop', { offset: '0', 'stop-color': t1 }), el('stop', { offset: '1', 'stop-color': t2 })),
+    el('radialGradient', { id: `${id}-vig`, cx: '45%', cy: '50%', r: '75%' },
+      el('stop', { offset: '.55', 'stop-color': '#000', 'stop-opacity': '0' }),
+      el('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': '.45' })),
+    el('radialGradient', { id: `${id}-light`, cx: '30%', cy: '20%', r: '60%' },
+      el('stop', { offset: '0', 'stop-color': '#fff6e0', 'stop-opacity': '.28' }),
+      el('stop', { offset: '1', 'stop-color': '#fff6e0', 'stop-opacity': '0' })),
+    el('radialGradient', { id: `${id}-inner`, cx: '50%', cy: '50%', r: '50%' },
+      el('stop', { offset: '.72', 'stop-color': '#000', 'stop-opacity': '0' }),
+      el('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': '.38' })),
+    el('linearGradient', { id: `${id}-wall`, x1: '0', y1: '0', x2: '1', y2: '1' },
+      el('stop', { offset: '0', 'stop-color': '#000', 'stop-opacity': '.28' }),
+      el('stop', { offset: '.6', 'stop-color': '#000', 'stop-opacity': '0' }),
+      el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '.18' })),
     el('filter', { id: `${id}-sh`, x: '-30%', y: '-30%', width: '160%', height: '160%' },
-      el('feDropShadow', { dx: '3', dy: '5', stdDeviation: '4', 'flood-color': '#000', 'flood-opacity': '.28' })),
+      el('feDropShadow', { dx: '4', dy: '7', stdDeviation: '6', 'flood-color': '#000', 'flood-opacity': '.5' })),
+    el('filter', { id: `${id}-pc`, x: '-10%', y: '-10%', width: '120%', height: '120%' },
+      el('feDropShadow', { dx: '.7', dy: '1.3', stdDeviation: '.8', 'flood-color': '#2a1608', 'flood-opacity': '.45' })),
+    el('filter', { id: `${id}-tex`, x: '0', y: '0', width: '100%', height: '100%' },
+      el('feTurbulence', { type: 'fractalNoise', baseFrequency: '.9', numOctaves: '2', seed: String(Math.floor(rand() * 50)), result: 'n' }),
+      el('feColorMatrix', { in: 'n', type: 'saturate', values: '0', result: 'g' }),
+      el('feComponentTransfer', { in: 'g', result: 'gg' },
+        el('feFuncR', { type: 'linear', slope: '.5', intercept: '.64' }),
+        el('feFuncG', { type: 'linear', slope: '.5', intercept: '.64' }),
+        el('feFuncB', { type: 'linear', slope: '.5', intercept: '.62' })),
+      el('feBlend', { in: 'SourceGraphic', in2: 'gg', mode: 'multiply', result: 'b' }),
+      el('feComposite', { in: 'b', in2: 'SourceGraphic', operator: 'in' })),
+    el('filter', { id: `${id}-blur`, x: '-50%', y: '-50%', width: '200%', height: '200%' },
+      el('feGaussianBlur', { stdDeviation: '2.2' })),
     el('linearGradient', { id: `${id}-wood`, x1: '0', y1: '0', x2: '1', y2: '1' },
-      el('stop', { offset: '0', 'stop-color': '#c89a62' }), el('stop', { offset: '1', 'stop-color': '#9c6b3c' })),
-    el('linearGradient', { id: `${id}-drink`, x1: '0', y1: '0', x2: '0', y2: '1' },
-      el('stop', { offset: '0', 'stop-color': '#ffffff', 'stop-opacity': '.55' }), el('stop', { offset: '.25', 'stop-color': '#ffffff', 'stop-opacity': '0' })));
+      el('stop', { offset: '0', 'stop-color': '#d2a46c' }), el('stop', { offset: '1', 'stop-color': '#a06c3c' })),
+    el('linearGradient', { id: `${id}-drink`, x1: '0', y1: '0', x2: '1', y2: '0' },
+      el('stop', { offset: '0', 'stop-color': '#ffffff', 'stop-opacity': '0' }),
+      el('stop', { offset: '.2', 'stop-color': '#ffffff', 'stop-opacity': '.45' }),
+      el('stop', { offset: '.35', 'stop-color': '#ffffff', 'stop-opacity': '0' })));
+}
+
+/** Holztisch mit Maserung, Leinenserviette und etwas Deko. */
+function table(svg, id, hue, rand) {
+  svg.append(el('rect', { width: 200, height: 125, fill: `url(#${id}-tbl)` }));
+  const grain = el('g', { fill: 'none', 'stroke-linecap': 'round' });
+  for (let i = 0; i < 14; i++) {
+    const y = i * 9 + rand() * 4;
+    grain.append(el('path', { d: `M-5 ${y.toFixed(1)} C50 ${(y + rand() * 6 - 3).toFixed(1)} 120 ${(y + rand() * 6 - 3).toFixed(1)} 205 ${(y + rand() * 4 - 2).toFixed(1)}`, stroke: i % 3 ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.07)', 'stroke-width': 0.6 + rand() }));
+  }
+  for (const y of [40, 84]) grain.append(el('path', { d: `M0 ${y} H200`, stroke: 'rgba(0,0,0,.35)', 'stroke-width': 1.2 }));
+  svg.append(grain);
+  // Leinenserviette unten rechts
+  const nap = el('g', { transform: `rotate(${-14 + rand() * 8} 170 100)` });
+  const nc = `hsl(${(hue + 160) % 360} 22% 80%)`;
+  nap.append(el('rect', { x: 140, y: 70, width: 90, height: 70, rx: 3, fill: nc }));
+  for (let i = 0; i < 6; i++) nap.append(el('path', { d: `M140 ${76 + i * 10} H230`, stroke: 'rgba(0,0,0,.07)', 'stroke-width': 1 }));
+  nap.append(el('path', { d: 'M146 70 V140', stroke: `hsl(${(hue + 160) % 360} 35% 55%)`, 'stroke-width': 2, opacity: 0.6 }));
+  svg.append(nap);
+  // Besteck auf der Serviette
+  svg.append(el('g', { stroke: '#cfd3d8', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: 0.9 },
+    el('path', { d: 'M166 82 L186 122' }), el('path', { d: 'M174 80 L193 117', 'stroke-width': 2.2 })));
+}
+
+/** Etwas Garnitur neben dem Gefäß (Kräuter, Pfeffer, eine Zutat). */
+function scatter(svg, r, rand) {
+  const g = el('g');
+  const top = toppingsFor(r).filter(([i]) => ['round', 'slice', 'chunk', 'leaf', 'floret'].includes(LOOK[i][1]));
+  const spotsOut = [[22, 18], [30, 104], [176, 22], [14, 62]];
+  spotsOut.forEach(([x, y], i) => {
+    if (i === 0 && top[0]) {
+      const [c, f] = LOOK[top[0][0]];
+      if (f === 'round') { g.append(round(x, y, 1.4, c)); g.append(round(x + 8, y + 5, 1.3, c)); }
+      else if (f === 'slice') g.append(slice(x, y, 1.3, rand() * 360, c, ['avocado', 'apfel', 'zitrone', 'limette'].includes(top[0][0])));
+      else if (f === 'chunk') g.append(chunk(x, y, 1.2, rand() * 360, c));
+      else if (f === 'floret') g.append(floret(x, y, 1.2, c));
+      else g.append(leaf(x, y, 1.2, rand() * 360, c));
+    } else if (i === 1) {
+      for (let j = 0; j < 5; j++) g.append(el('circle', { cx: x + rand() * 12, cy: y + rand() * 8, r: 1.2, fill: '#1e1712' }));
+    } else {
+      g.append(leaf(x, y, 0.9, rand() * 360, '#4f9a3a'));
+      g.append(leaf(x + 6, y + 4, 0.7, rand() * 360, '#3f8a2f'));
+    }
+  });
+  svg.append(el('g', { filter: 'none', opacity: 0.95 }, g));
 }
 
 /** SVG-Bild eines Rezepts (viewBox 200×125, skaliert frei). */
@@ -228,108 +343,121 @@ export function recipeSvg(r) {
   const rand = rng(r.id || r.name || 'x');
   const hue = r.hue ?? 30;
   const vessel = vesselOf(r);
-  const svg = el('svg', { viewBox: '0 0 200 125', preserveAspectRatio: 'xMidYMid slice', class: 'rsvg', 'aria-hidden': 'true' }, defsFor(id, hue));
-  // Tisch, Leinentuch, Besteck
-  svg.append(el('rect', { width: 200, height: 125, fill: `url(#${id}-tbl)` }));
-  svg.append(el('rect', { x: 128, y: -10, width: 90, height: 70, rx: 4, fill: `hsl(${(hue + 180) % 360} 25% 92%)`, opacity: 0.85, transform: 'rotate(12 160 20)' }));
-  svg.append(el('g', { stroke: 'rgba(60,50,40,.55)', 'stroke-width': 3, 'stroke-linecap': 'round' },
-    el('path', { d: 'M168 72 L190 112' }), el('path', { d: 'M162 75 L183 116', 'stroke-width': 2 })));
+  const svg = el('svg', { viewBox: '0 0 200 125', preserveAspectRatio: 'xMidYMid slice', class: 'rsvg', 'aria-hidden': 'true' }, defsFor(id, hue, rand));
+  table(svg, id, hue, rand);
+  scatter(svg, r, rand);
+  const finish = () => {
+    svg.append(el('rect', { width: 200, height: 125, fill: `url(#${id}-light)` }));
+    svg.append(el('rect', { width: 200, height: 125, fill: `url(#${id}-vig)` }));
+    return svg;
+  };
 
   if (vessel === 'glass') {
     const drink = toppingsFor(r).find(([i]) => ['kakao', 'beeren', 'mango', 'banane'].includes(i));
     const color = drink ? (drink[0] === 'banane' ? '#f0d98a' : LOOK[drink[0]][0]) : '#e9d7b8';
     const g = el('g', { filter: `url(#${id}-sh)` });
-    g.append(el('path', { d: 'M72 18 L128 18 L120 112 L80 112 Z', fill: 'rgba(255,255,255,.35)', stroke: 'rgba(255,255,255,.8)', 'stroke-width': 1.5 }));
-    g.append(el('path', { d: 'M74 34 L126 34 L120 110 L80 110 Z', fill: mix(color, '#ffffff', 0.15) }));
-    g.append(el('path', { d: 'M74 34 L126 34 L125 44 L75 44 Z', fill: mix(color, '#ffffff', 0.55) }));
-    g.append(el('path', { d: 'M74 34 L126 34 L120 110 L80 110 Z', fill: `url(#${id}-drink)` }));
-    g.append(el('path', { d: 'M110 4 L100 70', stroke: '#e35d5b', 'stroke-width': 4, 'stroke-linecap': 'round' }));
-    if (r.ing.some(([i]) => i === 'banane')) g.append(slice(128, 22, 1.2, 0, '#f4dc7a', false));
+    g.append(el('path', { d: 'M68 8 L132 8 L123 118 L77 118 Z', fill: 'rgba(255,255,255,.18)', stroke: 'rgba(255,255,255,.75)', 'stroke-width': 1.6 }));
+    g.append(el('path', { d: 'M70.5 26 L129.5 26 L123 116 L77 116 Z', fill: mix(color, '#ffffff', 0.1), filter: `url(#${id}-tex)` }));
+    g.append(el('path', { d: 'M70.5 26 L129.5 26 L128.6 36 L71.4 36 Z', fill: mix(color, '#ffffff', 0.55) }));
+    g.append(el('path', { d: 'M68 8 L132 8 L123 118 L77 118 Z', fill: `url(#${id}-drink)` }));
+    g.append(el('path', { d: 'M112 -4 L100 66', stroke: '#e35d5b', 'stroke-width': 4.5, 'stroke-linecap': 'round' }));
+    g.append(el('path', { d: 'M112 -4 L100 66', stroke: 'rgba(255,255,255,.4)', 'stroke-width': 1.2, transform: 'translate(-1 0)' }));
+    if (r.ing.some(([i]) => i === 'banane')) g.append(slice(132, 14, 1.5, 0, '#f4dc7a', false));
+    if (r.ing.some(([i]) => i === 'beeren')) { g.append(round(80, 22, 1.4, '#5a2d73')); g.append(round(88, 20, 1.3, '#7a2033')); }
     svg.append(g);
-    return svg;
+    return finish();
   }
 
   if (vessel === 'board') {
     const g = el('g', { filter: `url(#${id}-sh)` });
-    g.append(el('rect', { x: 18, y: 14, width: 140, height: 98, rx: 12, fill: `url(#${id}-wood)` }));
-    g.append(el('rect', { x: 150, y: 52, width: 22, height: 14, rx: 7, fill: '#9c6b3c' }));
-    for (let i = 0; i < 5; i++) g.append(el('path', { d: `M24 ${28 + i * 18} q60 ${rand() * 6 - 3} 128 0`, stroke: 'rgba(0,0,0,.08)', 'stroke-width': 1, fill: 'none' }));
+    g.append(el('rect', { x: 12, y: 8, width: 152, height: 108, rx: 12, fill: `url(#${id}-wood)` }));
+    g.append(el('rect', { x: 156, y: 50, width: 24, height: 16, rx: 8, fill: '#a06c3c' }));
+    for (let i = 0; i < 6; i++) g.append(el('path', { d: `M18 ${20 + i * 17} q66 ${rand() * 6 - 3} 140 0`, stroke: 'rgba(80,40,10,.15)', 'stroke-width': 1, fill: 'none' }));
     svg.append(g);
     const bread = r.ing.find(([i]) => i === 'vollkornbrot' || i === 'tortilla');
     const food = el('g');
     if (bread) {
       const isWrap = bread[0] === 'tortilla';
-      const shapes = isWrap ? [[66, 62, -18], [108, 64, 14]] : [[62, 62, -8], [110, 62, 9]];
+      const shapes = isWrap ? [[62, 62, -18], [112, 64, 14]] : [[60, 62, -8], [114, 62, 9]];
       for (const [x, y, rot] of shapes) {
-        const piece = el('g', { transform: `rotate(${rot} ${x} ${y})` });
+        const piece = el('g', { transform: `rotate(${rot} ${x} ${y})`, filter: `url(#${id}-pc)` });
         if (isWrap) {
-          piece.append(el('rect', { x: x - 20, y: y - 30, width: 40, height: 60, rx: 18, fill: '#ecd29a', stroke: '#c9a565', 'stroke-width': 1.5 }));
-          piece.append(el('ellipse', { cx: x, cy: y - 22, rx: 16, ry: 8, fill: '#dfe9c0' }));
-          drawFood(piece, { ...r, ing: r.ing.filter(([i]) => i !== 'tortilla') }, x, y - 22, 13, rand);
+          piece.append(el('rect', { x: x - 23, y: y - 34, width: 46, height: 68, rx: 20, fill: '#ecd29a', stroke: '#c9a565', 'stroke-width': 1.5 }));
+          for (let j = 0; j < 4; j++) piece.append(el('circle', { cx: x - 12 + rand() * 24, cy: y + rand() * 26, r: 2 + rand() * 2, fill: '#c98f4a', opacity: 0.55 }));
+          piece.append(el('ellipse', { cx: x, cy: y - 25, rx: 19, ry: 9, fill: '#e9efd8' }));
+          drawFood(piece, { ...r, ing: r.ing.filter(([i]) => i !== 'tortilla') }, x, y - 25, 15, rand, id);
         } else {
-          piece.append(el('path', { d: `M${x - 22} ${y + 26} L${x - 22} ${y - 14} Q${x - 22} ${y - 30} ${x} ${y - 30} Q${x + 22} ${y - 30} ${x + 22} ${y - 14} L${x + 22} ${y + 26} Z`, fill: '#8a5a2c' }));
-          piece.append(el('path', { d: `M${x - 18} ${y + 22} L${x - 18} ${y - 12} Q${x - 18} ${y - 26} ${x} ${y - 26} Q${x + 18} ${y - 26} ${x + 18} ${y - 12} L${x + 18} ${y + 22} Z`, fill: '#c89660' }));
-          drawFood(piece, { ...r, ing: r.ing.filter(([i]) => i !== 'vollkornbrot') }, x, y, 16, rand);
+          piece.append(el('path', { d: `M${x - 25} ${y + 30} L${x - 25} ${y - 16} Q${x - 25} ${y - 34} ${x} ${y - 34} Q${x + 25} ${y - 34} ${x + 25} ${y - 16} L${x + 25} ${y + 30} Z`, fill: '#6a3c1a' }));
+          piece.append(el('path', { d: `M${x - 21} ${y + 26} L${x - 21} ${y - 14} Q${x - 21} ${y - 30} ${x} ${y - 30} Q${x + 21} ${y - 30} ${x + 21} ${y - 14} L${x + 21} ${y + 26} Z`, fill: '#b98048', filter: `url(#${id}-tex)` }));
+          drawFood(piece, { ...r, ing: r.ing.filter(([i]) => i !== 'vollkornbrot') }, x, y, 19, rand, id);
         }
         food.append(piece);
       }
     } else {
-      // Snackbrett: Dip-Schälchen (falls vorhanden) + Stücke
       const dip = toppingsFor(r).find(([i]) => ['hummus', 'erdnussbutter', 'tahini'].includes(i));
       if (dip) {
-        food.append(el('circle', { cx: 58, cy: 62, r: 26, fill: `url(#${id}-plate)`, filter: `url(#${id}-sh)` }));
-        food.append(el('circle', { cx: 58, cy: 62, r: 19, fill: LOOK[dip[0]][0] }));
-        food.append(el('path', { d: 'M46 58 q12 -8 24 2', stroke: 'rgba(255,255,255,.35)', 'stroke-width': 2, fill: 'none' }));
-        drawFood(food, { ...r, ing: r.ing.filter(([i]) => i !== dip[0]) }, 112, 62, 30, rand);
+        food.append(el('circle', { cx: 56, cy: 62, r: 29, fill: GLAZES[1][1], filter: `url(#${id}-sh)` }));
+        food.append(el('circle', { cx: 56, cy: 62, r: 22, fill: LOOK[dip[0]][0], filter: `url(#${id}-tex)` }));
+        food.append(el('circle', { cx: 56, cy: 62, r: 22, fill: `url(#${id}-inner)` }));
+        food.append(el('path', { d: 'M42 58 q14 -10 28 2', stroke: 'rgba(255,255,255,.35)', 'stroke-width': 2.2, fill: 'none' }));
+        food.append(el('circle', { cx: 56, cy: 62, r: 3, fill: '#c9b03a', opacity: 0.8 }));
+        drawFood(food, { ...r, ing: r.ing.filter(([i]) => i !== dip[0]) }, 114, 62, 34, rand, id);
       } else {
-        drawFood(food, r, 88, 63, 44, rand);
+        drawFood(food, r, 88, 62, 46, rand, id);
       }
     }
     svg.append(food);
-    return svg;
+    return finish();
   }
 
-  // Schüssel oder Teller
-  const cx = 88; const cy = 64;
+  // Schüssel oder Teller – Nahaufnahme, das Essen füllt das Bild
+  const cx = 92; const cy = 63;
   const bowl = vessel === 'bowl';
-  const R = bowl ? 50 : 55;
+  const [gDark, gLight] = GLAZES[Math.floor(rand() * GLAZES.length)];
+  const R = bowl ? 60 : 64;
   const plate = el('g', { filter: `url(#${id}-sh)` });
-  plate.append(el('circle', { cx, cy, r: R + (bowl ? 6 : 4), fill: `url(#${id}-plate)` }));
-  if (bowl) plate.append(el('circle', { cx, cy, r: R, fill: '#d9d2c6' }));
-  else plate.append(el('circle', { cx, cy, r: R - 10, fill: 'none', stroke: 'rgba(0,0,0,.06)', 'stroke-width': 1.2 }));
+  plate.append(el('circle', { cx, cy, r: R, fill: gDark }));
+  plate.append(el('circle', { cx: cx - 1, cy: cy - 1, r: R - 1.5, fill: gLight }));
+  if (bowl) plate.append(el('circle', { cx, cy, r: R - 5, fill: `url(#${id}-wall)` }));
+  else plate.append(el('circle', { cx, cy, r: R - 13, fill: 'none', stroke: 'rgba(0,0,0,.08)', 'stroke-width': 1.5 }));
   svg.append(plate);
   const food = el('g');
-  const foodR = bowl ? R - 4 : R - 18;
+  const foodR = bowl ? R - 9 : R - 13;
   if (!bowl) {
-    // Teller: Essen als lockerer Haufen
-    const clip = el('clipPath', { id: `${id}-clip` }, el('path', { d: blob(cx, cy, foodR, rand) }));
+    const shape = blob(cx, cy, foodR, rand);
+    const clip = el('clipPath', { id: `${id}-clip` }, el('path', { d: shape }));
     svg.querySelector('defs').append(clip);
+    food.append(el('path', { d: shape, fill: 'rgba(0,0,0,.25)', transform: 'translate(1.5 2.5)' }));
     const inner = el('g', { 'clip-path': `url(#${id}-clip)` });
-    inner.append(el('path', { d: blob(cx, cy, foodR, rand), fill: '#f2e7d0' }));
-    drawFood(inner, r, cx, cy, foodR, rand);
+    inner.append(el('path', { d: shape, fill: '#efe1c4' }));
+    drawFood(inner, r, cx, cy, foodR, rand, id);
     food.append(inner);
   } else {
     const clip = el('clipPath', { id: `${id}-clip` }, el('circle', { cx, cy, r: foodR }));
     svg.querySelector('defs').append(clip);
     const inner = el('g', { 'clip-path': `url(#${id}-clip)` });
-    inner.append(el('circle', { cx, cy, r: foodR, fill: '#efe3c8' }));
-    drawFood(inner, r, cx, cy, foodR, rand);
+    inner.append(el('circle', { cx, cy, r: foodR, fill: '#e9dcc0' }));
+    drawFood(inner, r, cx, cy, foodR, rand, id);
+    inner.append(el('circle', { cx, cy, r: foodR, fill: `url(#${id}-inner)` }));
     food.append(inner);
-    food.append(el('circle', { cx, cy, r: foodR, fill: 'none', stroke: 'rgba(0,0,0,.12)', 'stroke-width': 2 }));
   }
   svg.append(food);
-  // Glanz auf dem Essen
-  svg.append(el('ellipse', { cx: cx - foodR * 0.35, cy: cy - foodR * 0.4, rx: foodR * 0.38, ry: foodR * 0.16, fill: 'rgba(255,255,255,.18)', transform: `rotate(-25 ${cx} ${cy})` }));
-  // Dampf über warmen Gerichten
+  // Glanzlichter
+  const gl = el('g', { fill: 'none', stroke: '#fff', 'stroke-linecap': 'round' });
+  gl.append(el('path', { d: `M${cx - foodR * 0.62} ${cy - foodR * 0.2} q${foodR * 0.12} ${-foodR * 0.38} ${foodR * 0.45} ${-foodR * 0.48}`, 'stroke-width': 2.2, opacity: 0.35 }));
+  gl.append(el('path', { d: `M${cx - foodR * 0.3} ${cy - foodR * 0.62} q${foodR * 0.1} -2 ${foodR * 0.2} -1`, 'stroke-width': 1.6, opacity: 0.3 }));
+  if (bowl) gl.append(el('path', { d: `M${cx - R * 0.72} ${cy - R * 0.55} a${R - 2} ${R - 2} 0 0 1 ${R * 0.55} ${-R * 0.38}`, 'stroke-width': 1.8, opacity: 0.4 }));
+  svg.append(gl);
+  // Dampf über warmen Gerichten – weich gezeichnet
   const hot = !(r.allTags || []).some((t) => ['kalt', 'ohnekochen'].includes(t));
   if (hot) {
-    const steam = el('g', { class: 'rsvg-steam', fill: 'none', stroke: 'rgba(255,255,255,.75)', 'stroke-width': 3, 'stroke-linecap': 'round' });
-    [-14, 0, 14].forEach((dx, i) => steam.append(el('path', {
-      d: `M${cx + dx} ${cy - 6} q-6 -9 0 -18 q6 -9 0 -18`, style: `animation-delay:${i * 0.6}s`,
+    const steam = el('g', { class: 'rsvg-steam', fill: 'none', stroke: 'rgba(255,255,255,.55)', 'stroke-width': 5, 'stroke-linecap': 'round', filter: `url(#${id}-blur)` });
+    [-16, 2, 18].forEach((dx, i) => steam.append(el('path', {
+      d: `M${cx + dx} ${cy - 14} q-7 -10 0 -20 q7 -10 0 -20`, style: `animation-delay:${i * 0.6}s`,
     })));
     svg.append(steam);
   }
-  return svg;
+  return finish();
 }
 
 /** Unregelmäßiger, weicher Umriss für Essen auf dem Teller. */

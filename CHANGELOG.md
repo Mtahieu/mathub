@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.0 – 2026-11-29
+
+- **Appetitlichere Rezeptbilder** im Stil eines Food-Fotos von oben: dunkler Holztisch mit Leinenserviette, Kräutern und Pfeffer daneben, glasierte Keramikschalen in wechselnden Farben, Nahaufnahme – das Essen füllt das Bild. Saucen haben Struktur, Tiefe und Glanz, Zutaten werfen kleine Schatten, Kokos-/Joghurt-Schlieren auf Currys, sichtbare Haferflocken, getoastetes Brot, weicher Dampf über warmen Gerichten. Kleine Snacks stehen im Schälchen statt verloren auf dem Brett. Weiterhin komplett offline gezeichnet.
+
 ## 0.26.0 – 2026-11-29
 
 - **Pinnwand auf der Startseite:** Hinterlasst euch kurze Nachrichten („Heute Pizza?“, „Bin um 7 da“). Jede Person hat ihre eigene Zettelfarbe; Nachrichten von anderen sind als „neu“ markiert, bis du sie gesehen hast. Mit gekoppelten Handys kommen sie nach wenigen Sekunden an, sonst über den WhatsApp-Link. Nachrichten lassen sich entfernen (fremde mit Rückfrage); angezeigt werden die letzten 30 Tage.
