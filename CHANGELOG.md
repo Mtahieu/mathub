@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 – 2026-11-29
+
+- **„🍿 Vorschau“ auf der Filme-Seite** (oben neben Teilen): alle Kinostarts in Deutschland des Monats, nach Startdatum, mit Poster, deutschem und Originaltitel; mit ‹ › durch die Monate blättern. Pro Film „Merken“ oder „🔮“ (The Unknown) – mit Beschreibung, Regie, Laufzeit, Kategorien von Wikipedia. Filme, die ihr schon habt, sind markiert.
+- **Vorführzeiten in Karlsruhe:** Knöpfe zu Filmpalast am ZKM (CineStar), Schauburg und Universum City (Kinopolis). Die Zeiten selbst gibt es nicht als offene Schnittstelle, daher die Links zu den Kinoseiten.
+
 ## 0.21.0 – 2026-11-29
 
 - **Neue Filmliste „🔮 The Unknown“** (eingeklappt über „Schon gesehen“): für Filme, die noch keiner von euch kennt, die aber cool sein könnten. Hinzufügen direkt in der Liste (mit Wikipedia-Abgleich), „Merken“ setzt einen Film auf die normale Merkliste; im Bearbeiten-Dialog lässt sich die Liste jederzeit wechseln. Wird per WhatsApp mitgeteilt.

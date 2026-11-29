@@ -543,6 +543,7 @@ async function render(el, ctx) {
   el.append(pageHeader('Filme', {
     eyebrow: 'Filmabend',
     actions: [
+      h('a', { class: 'btn small vorschau-btn', href: '#/kino', 'aria-label': 'Vorschau: Kinostarts' }, '🍿 Vorschau'),
       h('a', { class: 'icon-btn', 'aria-label': 'Teilen per WhatsApp', href: '#/teilen' }, icon('share')),
       h('button', { class: 'icon-btn', 'aria-label': 'Film hinzufügen', onclick: () => openEditor(null, ctx) }, icon('plus')),
     ],

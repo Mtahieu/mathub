@@ -120,6 +120,10 @@ GitHub Actions (cron, UTC) ──leeres Signal (VAPID)──▶ Push-Dienst ─�
 - Abo abgelaufen → Workflow schlägt fehl (GitHub schickt eine Mail) → in der App neu einrichten.
 - GitHub pausiert Zeitpläne in Repos ohne Commits nach 60 Tagen – dann im Actions-Tab wieder aktivieren.
 
+## Kino-Vorschau
+
+`freizeit/kino.js` (Seite `#/kino`, Knopf „🍿 Vorschau“ auf der Filme-Seite): Kinostarts in Deutschland eines Monats per SPARQL von `query.wikidata.org` (P577 mit Qualifikator P291 = Deutschland, frühester Start je Film), 1 Tag gemerkt in kv `kino:starts`. „Merken“/„🔮“ legt den Film mit `infoFor()` (alle Wikipedia-Infos) auf Merkliste bzw. The Unknown. Spielzeiten haben keine offene Schnittstelle → Links zu den Kinoseiten (`KINOS`): Filmpalast am ZKM (CineStar), Schauburg, Universum City (Kinopolis).
+
 ## The Unknown
 
 Filme mit `list: 'unknown'` stehen nicht auf der Merkliste (und nicht in „Hilf mir zu entscheiden!“), sondern eingeklappt unter „🔮 The Unknown“ – Filme, die noch keiner kennt. „Merken“ setzt `list` auf `null`. Das Feld wird wie alle Film-Felder geteilt.

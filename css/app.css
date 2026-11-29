@@ -780,3 +780,18 @@ details.collapse .fgrid { margin-top: 4px; }
 .unknown-icon { font-size: 1.15rem; line-height: 1; }
 details.collapse.unknown { gap: 10px; }
 details.collapse.unknown[open] > summary { margin-bottom: 0; }
+
+/* ---------- Kino-Vorschau ---------- */
+.vorschau-btn { text-decoration: none; align-self: center; white-space: nowrap; }
+.page-actions { align-items: center; }
+.cal-nav.card { flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 10px; }
+.kino-row { align-items: center; }
+.kino-actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.kino-actions .btn { min-height: 34px; padding: 4px 10px; }
+.kino-known { flex: none; color: var(--accent); font-weight: 700; }
+.kino-links { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.kino-link {
+  display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; text-decoration: none; color: inherit;
+  border-radius: calc(12px * var(--rs, 1)); background: var(--surface-2); border: 1px solid var(--border);
+}
+.kino-link:active { transform: scale(.98); }

@@ -16,6 +16,7 @@ import './hub/settings.js';
 import './freizeit/filme.js';
 import './freizeit/teilen.js';
 import './freizeit/karlsruhe.js';
+import './freizeit/kino.js';
 
 // Kochen (vegane Rezepte, gegessen & bewertet, Einkaufsliste)
 import './fitness/kochen.js';
