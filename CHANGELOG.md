@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0 – 2026-11-29
+
+- **Einkaufsliste wird live geteilt:** Rezepte auf der Einkaufsliste, ihre Personenzahl und abgehakte Zutaten landen automatisch auf dem gekoppelten Handy (oder im WhatsApp-Link). Jede Zutat ist ein eigener Eintrag – ihr könnt im Laden gleichzeitig abhaken, ohne euch gegenseitig etwas zu überschreiben. „Leeren“ leert die Liste bei beiden.
+- Die bisherige Einkaufsliste wird beim Update automatisch übernommen.
+- **Film hinzufügen geht schneller:** nur noch Titel, Liste und Notiz. Laufzeit, Kategorien, Stimmung und Intensität kommen automatisch von Wikipedia. Nur wenn Wikipedia nichts findet („Infos selbst eintragen“ bzw. „Ohne Wikipedia“), öffnet sich die Auswahl zum Selbstausfüllen. Beim Bearbeiten lassen sich die Details weiterhin über „Laufzeit, Kategorien & Stimmung anpassen“ ändern.
+
 ## 0.23.0 – 2026-11-29
 
 - **Automatisch teilen statt WhatsApp:** Unter Filme/Kochen → Teilen-Symbol → „Verbinden“ zeigt dein Handy einen QR-Code. Deine Freundin scannt ihn mit der Kamera – fertig. Ab dann landen gesehene Filme, Bewertungen, gegessene Rezepte, neue Filme und „Heute Abend“ automatisch nach wenigen Sekunden auf dem anderen Handy (mit Hinweis „Neu von …“), sobald Mathub dort offen ist.

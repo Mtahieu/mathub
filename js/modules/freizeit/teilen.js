@@ -86,6 +86,7 @@ export function summarize(p) {
   if (f) parts.push(`${f} ${f === 1 ? 'Film' : 'Filme'}`);
   if (r) parts.push(`${r} ${r === 1 ? 'Bewertung' : 'Bewertungen'}`);
   if (g) parts.push(`${g}× gegessen`);
+  if (p.items.einkauf?.length) parts.push('Einkaufsliste');
   if (p.shared['filme:heute']) parts.push('Film für heute Abend');
   return parts.join(', ');
 }

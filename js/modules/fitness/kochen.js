@@ -3,13 +3,16 @@
 //
 // Daten: Rezepte in food-data.js · gegessen: rezept-log.js (items 'gegessen') · Bewertungen: ratings.js
 //   (items 'rating') – beides wird per WhatsApp geteilt (teilen.js).
-// Personen: settings.prefs.food.servings · Einkaufsliste: kv 'kochen:einkauf' {recipes:[{r, n}], checked:{zutat:true}}
+// Personen: settings.prefs.food.servings · Einkaufsliste (geteilt): items kind 'einkauf' – je Rezept
+//   {id:'einkauf:r:<rezeptId>', type:'rezept', recipeId, n} und je abgehakter Zutat {id:'einkauf:c:<zutat>', type:'haken', zid};
+//   Entfernen = {deleted:true}. Einzelne Datensätze → gleichzeitiges Abhaken auf zwei Handys überschreibt sich nicht.
 // Ältere Daten (Wochenplan 'mealplan' bis 0.16) bleiben in der Datenbank, werden aber nicht mehr genutzt.
 
 import { registerModule } from '../../core/registry.js';
 import { on } from '../../core/events.js';
 import { parseHash } from '../../core/router.js';
-import { kv } from '../../core/db.js';
+import { items } from '../../core/db.js';
+import { me } from '../freizeit/filme-store.js';
 import { getSettingsSync, updateSettings } from '../../core/settings.js';
 import { h, icon, card, pageHeader, segmented, openSheet, toast, textInput, fmtInt, emptyState } from '../../core/ui.js';
 import { today, formatDate } from '../../core/dates.js';
@@ -31,14 +34,29 @@ export function recipeImage(r, { size = 'md' } = {}) {
 }
 
 // ---------- Einkaufsliste ----------
-async function getCart() { return { recipes: [], checked: {}, ...(await kv.get('kochen:einkauf', {})) }; }
-const saveCart = (c) => kv.set('kochen:einkauf', c);
-
+async function getCart() {
+  const list = (await items.all('einkauf')).filter((x) => !x.deleted);
+  return {
+    recipes: list.filter((x) => x.type === 'rezept').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map((x) => ({ r: x.recipeId, n: x.n || 1, id: x.id })),
+    checked: Object.fromEntries(list.filter((x) => x.type === 'haken').map((x) => [x.zid, true])),
+  };
+}
+const by = () => (me() ? { updatedBy: me() } : {});
+async function putCart(rec) {
+  const old = await items.get(rec.id);
+  const out = { ...(old || {}), ...rec, kind: 'einkauf', ...by() };
+  if (!rec.deleted) delete out.deleted;
+  return items.put(out);
+}
 async function addToCart(r, n) {
-  const c = await getCart();
-  const ex = c.recipes.find((x) => x.r === r.id);
-  if (ex) ex.n += n; else c.recipes.push({ r: r.id, n });
-  await saveCart(c);
+  const id = 'einkauf:r:' + r.id;
+  const old = await items.get(id);
+  await putCart({ id, type: 'rezept', recipeId: r.id, n: (old && !old.deleted ? old.n || 0 : 0) + n });
+}
+const setCartN = (id, recipeId, n) => putCart(n < 1 ? { id, type: 'rezept', recipeId, deleted: true } : { id, type: 'rezept', recipeId, n });
+const setChecked = (zid, on) => putCart(on ? { id: 'einkauf:c:' + zid, type: 'haken', zid } : { id: 'einkauf:c:' + zid, type: 'haken', zid, deleted: true });
+async function clearCart() {
+  for (const x of await items.all('einkauf')) if (!x.deleted) await putCart({ id: x.id, type: x.type, recipeId: x.recipeId, zid: x.zid, deleted: true });
 }
 
 function buildShopping(cart) {
@@ -311,11 +329,11 @@ async function renderShopping(el, ctx) {
           try { await navigator.clipboard.writeText(text); toast('Liste kopiert'); } catch { toast('Teilen nicht möglich'); }
         },
       }, icon('share', 16), 'Teilen'),
-      h('button', { class: 'btn small', onclick: async () => { await saveCart({ recipes: [], checked: {} }); toast('Liste geleert'); ctx.refresh(); } }, 'Leeren'))));
+      h('button', { class: 'btn small', onclick: async () => { await clearCart(); toast('Liste geleert'); ctx.refresh(); } }, 'Leeren'))));
 
   el.append(card('Rezepte', { iconName: 'food' }, h('div', { class: 'list' }, cart.recipes.map((x, idx) => {
     const r = recipeById(x.r);
-    const setN = async (v) => { if (v < 1) cart.recipes.splice(idx, 1); else x.n = v; await saveCart(cart); ctx.refresh(); };
+    const setN = async (v) => { await setCartN(x.id, x.r, v); ctx.refresh(); };
     return h('div', { class: 'list-item static' }, r ? recipeImage(r, { size: 'xs' }) : null,
       h('span', { class: 'list-main' }, h('span', { class: 'list-title' }, r?.name || x.r), h('span', { class: 'list-sub' }, personsLabel(x.n))),
       h('button', { class: 'icon-btn small', 'aria-label': 'Weniger', onclick: () => setN(x.n - 1) }, icon(x.n > 1 ? 'minus' : 'trash', 18)),
@@ -331,9 +349,7 @@ async function renderShopping(el, ctx) {
         h('span', { class: 'shop-amt' }, i.amount));
       cb.addEventListener('change', async () => {
         row.classList.toggle('done', cb.checked);
-        cart.checked = { ...(cart.checked || {}), [i.id]: cb.checked };
-        if (!cb.checked) delete cart.checked[i.id];
-        await saveCart(cart);
+        await setChecked(i.id, cb.checked);
       });
       return row;
     }))));

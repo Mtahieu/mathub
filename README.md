@@ -1,6 +1,6 @@
 # Mathub
 
-Persönlicher Hub als installierbare Web-App (PWA) mit zwei Bereichen: **Filme** (gemeinsame Merkliste & Entscheidungshilfe für den Filmabend) und **Kochen** (Rezepte, Wochenplan, Einkaufsliste). Design frei wählbar.
+Persönlicher Hub als installierbare Web-App (PWA) mit zwei Bereichen: **Filme** (gemeinsame Merkliste & Entscheidungshilfe für den Filmabend) und **Kochen** (Rezepte, gemeinsame Einkaufsliste). Design frei wählbar.
 
 **Datenschutz:** Mathub hat keinen Server und kein Konto. Alle Einträge liegen ausschließlich im Speicher deines Browsers auf deinem Handy (IndexedDB). Dieses Repository enthält nur den Programmcode, niemals deine Daten.
 
@@ -18,7 +18,7 @@ Neue Versionen werden automatisch erkannt. Beim Öffnen erscheint oben **„Neue
 
 ## Daten sichern
 
-Alle Daten liegen nur auf dem Handy. Filme sowie gegessene und bewertete Rezepte teilst du **per WhatsApp** (Link antippen = übernehmen) – so liegen sie auch bei den anderen. Einkaufsliste und Einstellungen gehen verloren, wenn die Browserdaten gelöscht werden.
+Alle Daten liegen nur auf dem Handy. Filme, gegessene und bewertete Rezepte sowie die Einkaufsliste gleichen gekoppelte Handys automatisch ab (QR-Code, verschlüsselt über ntfy.sh); ohne Kopplung geht es per WhatsApp-Link. Einstellungen gehen verloren, wenn die Browserdaten gelöscht werden.
 
 ## Funktionen (Version 0.23)
 

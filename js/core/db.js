@@ -13,7 +13,7 @@ import { emit } from './events.js';
 
 const DB_NAME = 'mathub';
 export const DB_VERSION = 1;
-export const DATA_VERSION = 7;
+export const DATA_VERSION = 8;
 
 let dbPromise = null;
 
@@ -257,6 +257,22 @@ const MIGRATIONS = [
         if (f.deleted || !f.stars) continue;
         await add('film:' + f.id, (f.updatedBy || '').trim() || myName, f.stars, f.watchedAt, f.updatedAt);
       }
+    },
+  },
+  {
+    // 0.24.0: Einkaufsliste wird geteilt – aus einem kv-Block werden einzelne Datensätze (items kind 'einkauf').
+    to: 8,
+    async run() {
+      const c = await kv.get('kochen:einkauf', null);
+      if (!c) return;
+      const now = Date.now();
+      for (const x of c.recipes || []) {
+        if (x?.r) await items.putRaw({ id: 'einkauf:r:' + x.r, kind: 'einkauf', type: 'rezept', recipeId: x.r, n: x.n || 1, createdAt: now, updatedAt: now });
+      }
+      for (const [zid, on] of Object.entries(c.checked || {})) {
+        if (on) await items.putRaw({ id: 'einkauf:c:' + zid, kind: 'einkauf', type: 'haken', zid, createdAt: now, updatedAt: now });
+      }
+      await kv.set('kochen:einkauf', null);
     },
   },
 ];

@@ -111,9 +111,18 @@ async function openWikiPicker(id, ctx, initial) {
   const list = h('div', { class: 'list pick-list' });
   const q = textInput({ value: film.title, placeholder: 'Titel, Originaltitel oder „Titel 2021“' });
   const after = () => ctx?.refresh();
+  const manual = async () => {
+    const fresh = await getFilm(id);
+    const rec = { ...fresh, wikiCheckedAt: Date.now(), wikiMiss: true };
+    delete rec.wikiNeedsChoice;
+    const saved = await saveFilm(rec);
+    sheet.close(); after();
+    openEditor(saved, ctx, { hint: 'Wikipedia kennt den Film nicht – wähle Kategorien, Stimmung und Laufzeit selbst, damit die Entscheidungshilfe ihn gut einordnet.' });
+  };
   const show = (cands) => {
     if (!cands.length) {
-      list.replaceChildren(h('p', { class: 'small muted' }, 'Nichts gefunden. Versuch den Originaltitel, eine andere Schreibweise oder eine Jahreszahl (z. B. „Dune 2021“).'));
+      list.replaceChildren(h('p', { class: 'small muted' }, 'Nichts gefunden. Versuch den Originaltitel, eine andere Schreibweise oder eine Jahreszahl (z. B. „Dune 2021“).'),
+        h('button', { type: 'button', class: 'btn small', onclick: manual }, icon('edit', 16), ' Infos selbst eintragen'));
       return;
     }
     const thumbs = new Map();
@@ -157,13 +166,7 @@ async function openWikiPicker(id, ctx, initial) {
       list,
     ],
     footer: [
-      h('button', { class: 'btn', onclick: async () => {
-        const fresh = await getFilm(id);
-        const rec = { ...fresh, wikiCheckedAt: Date.now(), wikiMiss: true };
-        delete rec.wikiNeedsChoice;
-        await saveFilm(rec);
-        sheet.close(); after();
-      } }, 'Ohne Wikipedia'),
+      h('button', { class: 'btn', onclick: manual }, 'Ohne Wikipedia'),
       h('button', { class: 'btn', onclick: () => sheet.close() }, 'Später'),
     ],
   });
@@ -342,7 +345,10 @@ async function moveToList(f, list) {
   toast(list === 'unknown' ? `„${f.title}“ liegt jetzt in The Unknown` : `„${f.title}“ ist jetzt auf der Merkliste`);
 }
 
-function openEditor(f, ctx, { unknown = false } = {}) {
+/** Wikipedia hat zu diesem Film nichts geliefert (oder der Nutzer wollte es ohne) → Details selbst wählen. */
+const needsManual = (f) => !!f && !f.catalogId && !!f.wikiMiss;
+
+function openEditor(f, ctx, { unknown = false, hint = '' } = {}) {
   let list = f ? (f.list === 'unknown' ? 'unknown' : 'merk') : (unknown ? 'unknown' : 'merk');
   const title = textInput({ value: f?.title || '', placeholder: 'Filmtitel', maxlength: 80 });
   const runtime = intInput({ value: f?.runtime ?? null, placeholder: 'z. B. 110' });
@@ -365,22 +371,34 @@ function openEditor(f, ctx, { unknown = false } = {}) {
   }));
   let intensity = String(f?.intensity || 2);
   let intensityTouched = false;
+  // Neue Filme: nur Titel, Liste, Notiz – den Rest holt Wikipedia. Details nur zum Auswählen, wenn Wikipedia nichts liefert.
+  const details = [
+    field('Laufzeit (Minuten)', runtime, 'Optional – hilft bei „max. 2 Stunden“.'),
+    field('Kategorien', genreChips),
+    field('Stimmung', moodChips),
+    field('Intensität', segmented(Object.entries(INTENSITY).map(([v, l]) => ({ value: v, label: l })), intensity, (v) => { intensity = v; intensityTouched = true; })),
+  ];
+  const showDetails = needsManual(f);
+  let detailsUsed = showDetails;
+  const detailBox = h('div', { class: 'stack' }, showDetails ? details : []);
   const sheet = openSheet({
     title: f ? 'Film bearbeiten' : unknown ? 'Film für The Unknown' : 'Film hinzufügen',
     body: [
       field('Titel', title),
       field('Liste', segmented([{ value: 'merk', label: 'Merkliste' }, { value: 'unknown', label: '🔮 The Unknown' }], list, (v) => { list = v; }),
         'The Unknown: kennt noch keiner – könnte aber cool sein.'),
-      field('Laufzeit (Minuten)', runtime, 'Optional – hilft bei „max. 2 Stunden“.'),
-      field('Kategorien', genreChips),
-      field('Stimmung', moodChips),
-      field('Intensität', segmented(Object.entries(INTENSITY).map(([v, l]) => ({ value: v, label: l })), intensity, (v) => { intensity = v; intensityTouched = true; })),
+      hint ? h('p', { class: 'small muted' }, hint) : null,
+      f ? detailBox : null,
+      f && !showDetails ? h('button', {
+        type: 'button', class: 'btn small',
+        onclick: (e) => { detailsUsed = true; detailBox.replaceChildren(...details); e.currentTarget.remove(); },
+      }, icon('edit', 16), ' Laufzeit, Kategorien & Stimmung anpassen') : null,
       field('Notiz', note),
       f && !f.catalogId ? h('button', {
         type: 'button', class: 'btn small',
         onclick: async () => { sheet.close(); toast('Suche auf Wikipedia …'); await enrich(f.id, { mode: 'pick', ctx }); },
       }, icon('search', 16), ' Mit Wikipedia abgleichen / anderen Treffer wählen')
-        : !f ? h('p', { class: 'small muted' }, 'Beschreibung, Jahr, Laufzeit, Regie, Besetzung, Kategorien und Titelbild holt Mathub von Wikipedia – auch wenn der Titel nicht genau passt (dann darfst du den richtigen Treffer wählen).') : null,
+        : !f ? h('p', { class: 'small muted' }, 'Beschreibung, Jahr, Laufzeit, Regie, Besetzung, Kategorien, Stimmung und Titelbild holt Mathub automatisch von Wikipedia. Passt der Titel nicht genau, wählst du den Treffer – nur wenn Wikipedia gar nichts findet, trägst du die Infos selbst ein.') : null,
     ],
     footer: [
       f ? h('button', {
@@ -407,7 +425,8 @@ function openEditor(f, ctx, { unknown = false } = {}) {
           }
           const saved = await saveFilm({
             ...base,
-            title: t, runtime: readNum(runtime), genres: [...genres], moods: [...moods], intensity: Number(intensity), note: note.value.trim(),
+            title: t, note: note.value.trim(),
+            ...(detailsUsed ? { runtime: readNum(runtime), genres: [...genres], moods: [...moods], intensity: Number(intensity) } : {}),
             list: list === 'unknown' ? 'unknown' : null,
             ...(intensityTouched ? { intensityManual: true } : {}),
           });
