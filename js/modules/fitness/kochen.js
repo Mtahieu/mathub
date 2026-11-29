@@ -5,6 +5,7 @@
 //   (items 'rating') – beides wird per WhatsApp geteilt (teilen.js).
 // Personen: settings.prefs.food.servings · Einkaufsliste (geteilt): items kind 'einkauf' – je Rezept
 //   {id:'einkauf:r:<rezeptId>', type:'rezept', recipeId, n} und je abgehakter Zutat {id:'einkauf:c:<zutat>', type:'haken', zid};
+//   eigene Einträge {id:'einkauf:e:<zufall>', type:'eigen', text} (abgehakt über Haken mit zid 'eigen:<zufall>');
 //   Entfernen = {deleted:true}. Einzelne Datensätze → gleichzeitiges Abhaken auf zwei Handys überschreibt sich nicht.
 // Ältere Daten (Wochenplan 'mealplan' bis 0.16) bleiben in der Datenbank, werden aber nicht mehr genutzt.
 
@@ -21,6 +22,7 @@ import { loadRatings, ratingsBlock, scoreText } from './ratings.js';
 import { recipeSvg, hasIngredientLook } from './rezept-bild.js';
 import { markEaten, unmarkEaten, eatenIndex } from './rezept-log.js';
 import { teaser } from './rezept-texte.js';
+import { openCookMode, findTimes, startTimer } from './kochmodus.js';
 
 const rKey = (r) => 'rezept:' + (r.id || r);
 const persons = () => getSettingsSync().prefs.food?.servings || 1;
@@ -37,6 +39,7 @@ export function recipeImage(r, { size = 'md' } = {}) {
 async function getCart() {
   const list = (await items.all('einkauf')).filter((x) => !x.deleted);
   return {
+    extra: list.filter((x) => x.type === 'eigen' && x.text).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map((x) => ({ id: x.id, zid: 'eigen:' + x.id.slice(10), text: x.text })),
     recipes: list.filter((x) => x.type === 'rezept').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map((x) => ({ r: x.recipeId, n: x.n || 1, id: x.id })),
     checked: Object.fromEntries(list.filter((x) => x.type === 'haken').map((x) => [x.zid, true])),
   };
@@ -56,7 +59,17 @@ async function addToCart(r, n) {
 const setCartN = (id, recipeId, n) => putCart(n < 1 ? { id, type: 'rezept', recipeId, deleted: true } : { id, type: 'rezept', recipeId, n });
 const setChecked = (zid, on) => putCart(on ? { id: 'einkauf:c:' + zid, type: 'haken', zid } : { id: 'einkauf:c:' + zid, type: 'haken', zid, deleted: true });
 async function clearCart() {
-  for (const x of await items.all('einkauf')) if (!x.deleted) await putCart({ id: x.id, type: x.type, recipeId: x.recipeId, zid: x.zid, deleted: true });
+  for (const x of await items.all('einkauf')) if (!x.deleted) await putCart({ id: x.id, type: x.type, recipeId: x.recipeId, zid: x.zid, text: x.text, deleted: true });
+}
+/** Eigene Einträge („Spülmittel, Hafermilch“) – Komma trennt mehrere. */
+async function addExtras(text) {
+  const parts = text.split(/[,;\n]/).map((t) => t.trim()).filter(Boolean).map((t) => t.slice(0, 60));
+  for (const t of parts) await putCart({ id: 'einkauf:e:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: 'eigen', text: t });
+  return parts.length;
+}
+async function removeExtra(x) {
+  await putCart({ id: x.id, type: 'eigen', text: x.text, deleted: true });
+  await setChecked(x.zid, false);
 }
 
 function buildShopping(cart) {
@@ -84,6 +97,8 @@ function buildShopping(cart) {
 
 function shoppingText(list, cart) {
   const lines = ['Einkaufsliste', ''];
+  const ownOpen = (cart.extra || []).filter((x) => !cart.checked?.[x.zid]);
+  if (ownOpen.length) lines.push('Sonstiges:', ...ownOpen.map((x) => `☐ ${x.text}`), '');
   for (const g of list.groups) {
     const open = g.items.filter((i) => !cart.checked?.[i.id]);
     if (!open.length) continue;
@@ -150,7 +165,9 @@ async function openRecipe(r, ctx) {
       h('button', { class: 'icon-btn', 'aria-label': 'Mehr Personen', onclick: () => { n = Math.min(12, n + 1); renderIng(); } }, icon('plus'))),
     ingBox,
     r.spice ? h('p', { class: 'small muted' }, h('strong', null, 'Gewürze: '), r.spice) : null,
-    h('ol', { class: 'steps' }, r.steps.map((st) => h('li', null, st))),
+    h('button', { class: 'btn block cook-open', onclick: () => { sheet.close(); openCookMode(r, n); } }, '👩‍🍳 Kochmodus starten'),
+    h('ol', { class: 'steps' }, r.steps.map((st) => h('li', null, st,
+      ...findTimes(st).map((t) => h('button', { type: 'button', class: 'chip timer-chip', onclick: () => { startTimer(t.label, t.sec, t.range); toast(`Timer ${t.label} läuft`); } }, '⏱ ', t.label))))),
   ];
   if (log.length) {
     body.push(h('p', { class: 'small muted' }, `${log.length}× gegessen · zuletzt ${formatDate(log[0].date)}${log[0].updatedBy ? ` (${log[0].updatedBy})` : ''}`));
@@ -238,7 +255,7 @@ async function renderRecipes(el, ctx) {
   const ratings = await loadRatings();
   const eaten = await eatenIndex();
   const cart = await getCart();
-  const cartCount = cart.recipes.length;
+  const cartCount = cart.recipes.length + cart.extra.length;
 
   el.append(pageHeader('Kochen', {
     eyebrow: 'Vegan & lecker',
@@ -311,16 +328,40 @@ async function renderRecipes(el, ctx) {
 async function renderShopping(el, ctx) {
   const cart = await getCart();
   el.append(pageHeader('Einkaufsliste', { eyebrow: 'Kochen', actions: h('a', { class: 'icon-btn', href: '#/kochen', 'aria-label': 'Zurück' }, icon('x')) }));
-  if (!cart.recipes.length) {
-    el.append(card(null, {}, emptyState('Noch leer. Öffne ein Rezept und tippe „Einkaufsliste“.', h('a', { class: 'btn btn-primary', href: '#/kochen' }, 'Zu den Rezepten'))));
+  // Eigene Einträge – immer sichtbar, auch ohne Rezepte
+  const input = textInput({ placeholder: 'z. B. Spülmittel, Hafermilch', maxlength: 120 });
+  input.setAttribute('enterkeyhint', 'done');
+  const add = async () => {
+    const t = input.value.trim();
+    if (!t) { input.focus(); return; }
+    const k = await addExtras(t);
+    toast(k === 1 ? 'Hinzugefügt' : `${k} Einträge hinzugefügt`);
+    await ctx.refresh();
+    setTimeout(() => document.querySelector('.shop-own input')?.focus(), 60);   // Tastatur offen lassen für den nächsten Eintrag
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  const own = card('Sonstiges', { iconName: 'plus' },
+    h('div', { class: 'search-row shop-own' }, input, h('button', { type: 'button', class: 'btn small', 'aria-label': 'Hinzufügen', onclick: add }, icon('plus', 18))),
+    cart.extra.length ? h('div', { class: 'list' }, cart.extra.map((x) => {
+      const cb = h('input', { type: 'checkbox', checked: !!cart.checked?.[x.zid] });
+      const row = h('label', { class: 'shop-item' + (cb.checked ? ' done' : '') },
+        cb, h('span', { class: 'list-main' }, h('span', { class: 'list-title' }, x.text)),
+        h('button', { type: 'button', class: 'icon-btn small', 'aria-label': 'Entfernen', onclick: async (e) => { e.preventDefault(); await removeExtra(x); ctx.refresh(); } }, icon('trash', 18)));
+      cb.addEventListener('change', async () => { row.classList.toggle('done', cb.checked); await setChecked(x.zid, cb.checked); });
+      return row;
+    })) : h('p', { class: 'small muted' }, 'Was nicht im Rezept steht – Komma trennt mehrere Einträge. Wird mit geteilt.'));
+
+  if (!cart.recipes.length && !cart.extra.length) {
+    el.append(own, card(null, {}, emptyState('Oder öffne ein Rezept und tippe „Einkaufsliste“.', h('a', { class: 'btn btn-primary', href: '#/kochen' }, 'Zu den Rezepten'))));
     return;
   }
   const list = buildShopping(cart);
   const text = shoppingText(list, cart);
-  const total = list.groups.reduce((a, g) => a + g.items.length, 0);
-  const done = list.groups.reduce((a, g) => a + g.items.filter((i) => cart.checked?.[i.id]).length, 0);
+  const total = list.groups.reduce((a, g) => a + g.items.length, 0) + cart.extra.length;
+  const done = list.groups.reduce((a, g) => a + g.items.filter((i) => cart.checked?.[i.id]).length, 0) + cart.extra.filter((x) => cart.checked?.[x.zid]).length;
+  const sub = [cart.recipes.length ? `${cart.recipes.length} ${cart.recipes.length === 1 ? 'Rezept' : 'Rezepte'}` : '', cart.extra.length ? `${cart.extra.length} sonstige` : ''].filter(Boolean).join(' · ');
   el.append(h('div', { class: 'card shop-head' },
-    h('div', null, h('strong', null, `${done}/${total} erledigt`), h('div', { class: 'small muted' }, `${cart.recipes.length} ${cart.recipes.length === 1 ? 'Rezept' : 'Rezepte'}`)),
+    h('div', null, h('strong', null, `${done}/${total} erledigt`), h('div', { class: 'small muted' }, sub)),
     h('div', { class: 'btn-row' },
       h('button', {
         class: 'btn btn-primary small',
@@ -331,7 +372,8 @@ async function renderShopping(el, ctx) {
       }, icon('share', 16), 'Teilen'),
       h('button', { class: 'btn small', onclick: async () => { await clearCart(); toast('Liste geleert'); ctx.refresh(); } }, 'Leeren'))));
 
-  el.append(card('Rezepte', { iconName: 'food' }, h('div', { class: 'list' }, cart.recipes.map((x, idx) => {
+  el.append(own);
+  if (cart.recipes.length) el.append(card('Rezepte', { iconName: 'food' }, h('div', { class: 'list' }, cart.recipes.map((x) => {
     const r = recipeById(x.r);
     const setN = async (v) => { await setCartN(x.id, x.r, v); ctx.refresh(); };
     return h('div', { class: 'list-item static' }, r ? recipeImage(r, { size: 'xs' }) : null,

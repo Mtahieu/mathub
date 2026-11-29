@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0 – 2026-11-29
+
+- **Kochmodus:** Im Rezept „👩‍🍳 Kochmodus starten“ zeigt die Schritte groß und einzeln, mit Weiter/Zurück (oder wischen). Der Bildschirm bleibt dabei an. „🥕 Zutaten“ blendet die Mengen für die gewählte Personenzahl ein.
+- **Timer direkt aus dem Rezept:** Steht in einem Schritt eine Zeit („20 Min.“), startet ein Tipp einen Timer – im Kochmodus und als ⏱-Chip in der Rezeptansicht. Mehrere Timer gleichzeitig; sie laufen weiter, wenn du den Kochmodus schließt, und melden sich mit Vibration, Ton und Hinweis. Bei Spannen („6–8 Min.“) klingelt es nach der kürzeren Zeit zum Prüfen.
+- **Eigene Einträge auf der Einkaufsliste:** Unter „Sonstiges“ kannst du alles eintragen, was nicht im Rezept steht (z. B. „Spülmittel, Hafermilch“ – Komma trennt mehrere). Abhaken, entfernen, wird mit dem gekoppelten Handy geteilt und beim „Teilen“ als Text mitgeschickt.
+
 ## 0.24.0 – 2026-11-29
 
 - **Einkaufsliste wird live geteilt:** Rezepte auf der Einkaufsliste, ihre Personenzahl und abgehakte Zutaten landen automatisch auf dem gekoppelten Handy (oder im WhatsApp-Link). Jede Zutat ist ein eigener Eintrag – ihr könnt im Laden gleichzeitig abhaken, ohne euch gegenseitig etwas zu überschreiben. „Leeren“ leert die Liste bei beiden.

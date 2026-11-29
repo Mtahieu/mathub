@@ -21,7 +21,7 @@ js/core/
 js/modules/
   index.js      ← hier werden Bereiche und Module eingebunden
   hub/          home (Startseite mit Begrüßung & Spruch), home-quotes, settings (inkl. Design)
-  fitness/      Bereich „Kochen“ (Ordnername historisch): kochen (Rezeptliste wie Filme, Einkaufsliste),
+  fitness/      Bereich „Kochen“ (Ordnername historisch): kochen (Rezeptliste wie Filme, Einkaufsliste), kochmodus,
                 food-data (Zutaten & Rezepte; angezeigt nur vegane), rezept-bild (gezeichnete Rezeptbilder aus den Zutaten),
                 rezept-log (gegessen), ratings (Bewertungen) – gegessen, Bewertungen & Einkaufsliste werden geteilt
   freizeit/     karlsruhe (Veranstaltungen von keepkarlsruheboring.org), filme (Seite), filme-data (Startliste & Infos), filme-store (Datenzugriff), teilen (Teilen per
@@ -175,7 +175,7 @@ Handy B: Link in WhatsApp antippen → Mathub öffnet sich → übernimmt automa
 
 ## Kochen
 
-`kochen.js`: bildbetonte Übersicht – Rezept des Tages (passend zur Tageszeit, bevorzugt noch nicht gegessen), Themen-Karussells (`SHELVES`), Raster „Alle Rezepte“ und eingeklappt „Schon gegessen“ (mind. ein Eintrag in `gegessen`). Kurztexte: `rezept-texte.js` (neues Rezept → Eintrag in `TEASER`). Bewertung erscheint wie bei Filmen erst nach dem Essen. Personenzahl: `prefs.food.servings` (Startwert im Rezept, dort änderbar). Einkaufsliste (geteilt, seit 0.24 / Migration 8): items kind `einkauf` – je Rezept `einkauf:r:<rezeptId>` `{type:'rezept', recipeId, n}`, je abgehakter Zutat `einkauf:c:<zutatId>` `{type:'haken', zid}`; Entfernen/Abhaken-zurück = `{deleted:true}`. Einzelne Datensätze, damit gleichzeitiges Abhaken auf zwei Handys sich nicht überschreibt. `food-data.js` enthält weiterhin alle Rezepte, exportiert als `RECIPES` nur vegane.
+`kochen.js`: bildbetonte Übersicht – Rezept des Tages (passend zur Tageszeit, bevorzugt noch nicht gegessen), Themen-Karussells (`SHELVES`), Raster „Alle Rezepte“ und eingeklappt „Schon gegessen“ (mind. ein Eintrag in `gegessen`). Kurztexte: `rezept-texte.js` (neues Rezept → Eintrag in `TEASER`). Bewertung erscheint wie bei Filmen erst nach dem Essen. Personenzahl: `prefs.food.servings` (Startwert im Rezept, dort änderbar). Einkaufsliste (geteilt, seit 0.24 / Migration 8): items kind `einkauf` – je Rezept `einkauf:r:<rezeptId>` `{type:'rezept', recipeId, n}`, je abgehakter Zutat `einkauf:c:<zutatId>` `{type:'haken', zid}`, eigene Einträge `einkauf:e:<zufall>` `{type:'eigen', text}` (Haken mit zid `eigen:<zufall>`); Entfernen/Abhaken-zurück = `{deleted:true}`. Einzelne Datensätze, damit gleichzeitiges Abhaken auf zwei Handys sich nicht überschreibt. `kochmodus.js`: Vollbild Schritt für Schritt, Wake Lock, Timer aus Zeitangaben in den Schritten (`findTimes`, „6–8 Min.“ startet mit 6); Timer laufen modulweit weiter. `food-data.js` enthält weiterhin alle Rezepte, exportiert als `RECIPES` nur vegane.
 
 ## Backup
 
