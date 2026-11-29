@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.1 – 2026-11-29
+
+- **Pinnwand: eine Nachricht pro Person.** Eine neue Nachricht ersetzt deine bisherige (Knopf „Ersetzen“) – auch auf dem gekoppelten Handy. Ältere Mehrfach-Nachrichten werden beim nächsten Posten aufgeräumt; bis dahin zeigt die Pinnwand je Person nur die neueste.
+
 ## 0.27.0 – 2026-11-29
 
 - **Appetitlichere Rezeptbilder** im Stil eines Food-Fotos von oben: dunkler Holztisch mit Leinenserviette, Kräutern und Pfeffer daneben, glasierte Keramikschalen in wechselnden Farben, Nahaufnahme – das Essen füllt das Bild. Saucen haben Struktur, Tiefe und Glanz, Zutaten werfen kleine Schatten, Kokos-/Joghurt-Schlieren auf Currys, sichtbare Haferflocken, getoastetes Brot, weicher Dampf über warmen Gerichten. Kleine Snacks stehen im Schälchen statt verloren auf dem Brett. Weiterhin komplett offline gezeichnet.

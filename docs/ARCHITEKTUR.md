@@ -20,7 +20,7 @@ js/core/
   reminders.js  Text der Erinnerungen aus reminderNote() der Module, sonst ein Spruch (läuft im Service Worker)
 js/modules/
   index.js      ← hier werden Bereiche und Module eingebunden
-  hub/          home (Startseite mit Begrüßung & Spruch), home-quotes, pinnwand (geteilte Nachrichten, items kind `notiz`), settings (inkl. Design)
+  hub/          home (Startseite mit Begrüßung & Spruch), home-quotes, pinnwand (eine geteilte Nachricht pro Person, items kind `notiz`, id `notiz:u:<name>`), settings (inkl. Design)
   fitness/      Bereich „Kochen“ (Ordnername historisch): kochen (Rezeptliste wie Filme, Einkaufsliste), kochmodus,
                 food-data (Zutaten & Rezepte; angezeigt nur vegane), rezept-bild (gezeichnete Rezeptbilder aus den Zutaten),
                 rezept-log (gegessen), ratings (Bewertungen) – gegessen, Bewertungen & Einkaufsliste werden geteilt

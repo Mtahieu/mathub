@@ -1,5 +1,6 @@
 // Pinnwand auf der Startseite: kurze Nachrichten füreinander („Bin um 7 da – Film?“).
-// Geteilt wie Filme: items kind 'notiz' {id:'notiz:<zufall>', text, author}, Löschen = {deleted:true}.
+// Eine Nachricht pro Person: items kind 'notiz' {id:'notiz:u:<name>', text, author} – neue Nachricht ersetzt die alte.
+// Geteilt wie Filme, Löschen = {deleted:true}. (Ältere Einträge mit Zufalls-id werden beim Posten entfernt.)
 // Neue Nachrichten anderer bekommen ein „neu“, bis du die Startseite gesehen hast (kv 'pinnwand:gesehen').
 
 import { registerModule } from '../../core/registry.js';
@@ -7,22 +8,33 @@ import { on } from '../../core/events.js';
 import { items, kv } from '../../core/db.js';
 import { h, icon, card, toast, textarea, confirmDialog } from '../../core/ui.js';
 import { me } from '../freizeit/filme-store.js';
-import { ensureName } from '../fitness/ratings.js';
+import { ensureName, userKey } from '../fitness/ratings.js';
 import { connection } from '../freizeit/verbindung.js';
 
 const MAX_LEN = 280;
 const KEEP_DAYS = 30;          // ältere Nachrichten werden nicht mehr angezeigt
 const SHOW = 5;
 
+const noteId = (name) => 'notiz:u:' + userKey(name);
+
+/** Je Person nur die neueste Nachricht. */
 async function notes() {
   const since = Date.now() - KEEP_DAYS * 864e5;
-  return (await items.all('notiz')).filter((n) => !n.deleted && n.text && (n.createdAt || 0) > since)
+  const all = (await items.all('notiz')).filter((n) => !n.deleted && n.text && (n.createdAt || 0) > since)
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const seen = new Set();
+  return all.filter((n) => { const k = userKey(n.author); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 async function post(text) {
-  const rand = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  return items.put({ id: 'notiz:' + rand, kind: 'notiz', text: text.slice(0, MAX_LEN), author: me(), updatedBy: me() });
+  const author = me();
+  const id = noteId(author);
+  // ältere eigene Nachrichten (andere ids) wegräumen
+  for (const n of await items.all('notiz')) {
+    if (!n.deleted && n.id !== id && userKey(n.author) === userKey(author)) await remove(n);
+  }
+  // createdAt neu setzen: Zeitpunkt der aktuellen Nachricht (für „neu“ und die Zeitangabe)
+  return items.put({ id, kind: 'notiz', text: text.slice(0, MAX_LEN), author, updatedBy: author, createdAt: Date.now() });
 }
 async function remove(n) {
   await items.put({ id: n.id, kind: 'notiz', author: n.author, createdAt: n.createdAt, deleted: true, updatedBy: me() });
@@ -58,10 +70,11 @@ async function buildCard() {
   const mine = me();
   const paired = Object.keys((await connection())?.partners || {}).length > 0;
 
-  const input = textarea({ placeholder: 'Kurze Nachricht hinterlassen …', rows: 2 });
+  const myNote = list.find((n) => mine && userKey(n.author) === userKey(mine));
+  const input = textarea({ placeholder: myNote ? 'Neue Nachricht – ersetzt deine alte …' : 'Kurze Nachricht hinterlassen …', rows: 2 });
   input.maxLength = MAX_LEN;
   const counter = h('span', { class: 'small muted pin-count' });
-  const send = h('button', { class: 'btn btn-primary small', type: 'button', disabled: true }, icon('send', 16), ' Anpinnen');
+  const send = h('button', { class: 'btn btn-primary small', type: 'button', disabled: true }, icon('send', 16), myNote ? ' Ersetzen' : ' Anpinnen');
   const upd = () => { const l = input.value.trim().length; send.disabled = !l; counter.textContent = l > MAX_LEN - 60 ? `${MAX_LEN - input.value.length}` : ''; };
   input.addEventListener('input', upd);
   const doSend = async () => {
@@ -71,7 +84,7 @@ async function buildCard() {
     send.disabled = true;
     await post(t);
     input.value = '';
-    toast(paired ? 'Angepinnt – wird geteilt' : 'Angepinnt');
+    toast((myNote ? 'Nachricht ersetzt' : 'Angepinnt') + (paired ? ' – wird geteilt' : ''));
     refresh();
   };
   send.addEventListener('click', doSend);
