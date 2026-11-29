@@ -13,7 +13,7 @@ import { emit } from './events.js';
 
 const DB_NAME = 'mathub';
 export const DB_VERSION = 1;
-export const DATA_VERSION = 6;
+export const DATA_VERSION = 7;
 
 let dbPromise = null;
 
@@ -229,6 +229,34 @@ const MIGRATIONS = [
         [['vhs', 'V/H/S', 'VHS'], { title: 'V/H/S', year: 2012, runtime: 116, genres: ['horror'], moods: ['gruseln', 'spannung'], intensity: 3, emoji: '📼' }],
       ];
       for (const [[cid, ...titles], rec] of add) if (!has(cid, ...titles)) await addCatalogFilm({ catalogId: cid, ...rec }, '2026-11-28');
+    },
+  },
+  {
+    // 0.20.0: Bewertungen pro Person (1–10 Punkte). Bisher eine Bewertung je Rezept (1–5 Sterne) bzw. Sterne direkt
+    // am Film. Neu: 'rating:<key>@<person>' – Person = Name dessen, der bewertet hat (sonst der eigene Profilname).
+    // Feste ids → auf allen Geräten entsteht derselbe Datensatz; alte Rezept-Bewertungen werden als gelöscht markiert.
+    to: 7,
+    async run() {
+      const s = await kv.get('settings', null);
+      const myName = (s?.profile?.name || '').trim() || 'Ich';
+      const norm = (n) => String(n).trim().toLowerCase().replace(/\s+/g, ' ');
+      const now = Date.now();
+      const add = async (key, name, stars, date, ts) => {
+        const user = norm(name);
+        const id = `rating:${key}@${user}`;
+        if (await items.get(id)) return;
+        await items.putRaw({ id, kind: 'rating', key, user, name, score: Math.min(10, Math.max(1, Math.round(stars * 2))), date: date || null, updatedBy: name, createdAt: ts || now, updatedAt: ts || now });
+      };
+      for (const r of await items.all('rating')) {
+        if (r.deleted || r.user || String(r.id).includes('@') || !r.stars) continue;
+        const name = (r.updatedBy || '').trim() || myName;
+        await add(r.key, name, r.stars, r.history?.at?.(-1)?.date, r.updatedAt);
+        await items.putRaw({ id: r.id, kind: 'rating', key: r.key, deleted: true, createdAt: r.createdAt, updatedAt: now });
+      }
+      for (const f of await items.all('film')) {
+        if (f.deleted || !f.stars) continue;
+        await add('film:' + f.id, (f.updatedBy || '').trim() || myName, f.stars, f.watchedAt, f.updatedAt);
+      }
     },
   },
 ];

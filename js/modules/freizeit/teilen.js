@@ -17,6 +17,7 @@ import { emit, on } from '../../core/events.js';
 import { getSettingsSync, updateSettings } from '../../core/settings.js';
 import { h, icon, card, pageHeader, field, textInput, toast } from '../../core/ui.js';
 import { allFilms, getSharedRecord, setShared, seedOnce, me, SHARED_KV, EXTRA_SYNC_KINDS } from './filme-store.js';
+import { renameRatings } from '../fitness/ratings.js';
 
 const APP = 'mathub';
 const PAYLOAD_VERSION = 1;
@@ -242,7 +243,9 @@ async function render(el, ctx) {
     h('button', {
       class: 'btn btn-primary',
       onclick: async () => {
+        const old = getSettingsSync().profile.name;
         await updateSettings({ profile: { name: name.value.trim() } });
+        await renameRatings(old, name.value.trim());
         await saveShareConfig({ phone: phone.value.trim() });
         toast('Gespeichert');
         ctx.refresh();

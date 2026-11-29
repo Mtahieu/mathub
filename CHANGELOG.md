@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0 – 2026-11-29
+
+- **Bewertungen pro Person, 1–10 Punkte:** Bei Filmen (nach dem Gucken) und Rezepten (nach dem Essen) bewertet jede Person unter ihrem eigenen Namen mit einer farbigen Leiste von 1 bis 10. Darunter stehen die Bewertungen der anderen mit Namen und der Durchschnitt; Listen und Karten zeigen z. B. „8/10“ oder „Ø 7,5/10 (2)“.
+- Ohne Namen fragt die App beim ersten Bewerten einmal „Wie heißt du?“. Wer den Namen ändert, nimmt die eigenen Bewertungen mit.
+- Beim Teilen per WhatsApp überschreibt niemand mehr die Bewertung eines anderen – jede Person hat ihren eigenen Eintrag.
+- **Datenmigration 7:** Bisherige Sterne (1–5) werden zu Punkten (× 2) und der Person zugeordnet, die sie vergeben hat. Es geht nichts verloren.
+
 ## 0.19.3 – 2026-11-28
 
 - „✨ Mehr in lokal ansehen“ öffnet jetzt direkt die App statt einer Webseite: auf Android die installierte lokal-App (fehlt sie, deren Seite im Play Store), auf dem iPhone den App Store.

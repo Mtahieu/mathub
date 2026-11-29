@@ -11,6 +11,7 @@ import { checkForUpdate } from '../../core/update.js';
 import { pushSupported, pushState, enablePush, disablePush, testNotification, REPO_SECRET_URL, WORKFLOW_URL } from '../../core/push.js';
 import { APP_VERSION } from '../../version.js';
 import { PRESETS, SHAPES, FONTS, DEFAULT_DESIGN, designVars } from '../../core/theme.js';
+import { renameRatings } from '../fitness/ratings.js';
 import { keyFromTs, formatDate } from '../../core/dates.js';
 
 // ---------- Design ----------
@@ -72,7 +73,12 @@ async function render(el, ctx) {
     field('Name', name, 'Für die Begrüßung und beim Teilen („Mathub von …“).'),
     h('button', {
       class: 'btn btn-primary',
-      onclick: async () => { await updateSettings({ profile: { name: name.value.trim() } }); saved(); },
+      onclick: async () => {
+        const old = getSettingsSync().profile.name;
+        await updateSettings({ profile: { name: name.value.trim() } });
+        await renameRatings(old, name.value.trim());   // eigene Bewertungen ziehen mit um
+        saved();
+      },
     }, 'Speichern')));
 
   // ----- Erinnerungen -----

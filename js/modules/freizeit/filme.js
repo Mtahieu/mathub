@@ -1,6 +1,6 @@
 // Filme: Merkliste mit „gesehen“-Haken, „Hilf mir zu entscheiden!“; Teilen per WhatsApp (teilen.js).
 // items kind 'film': {catalogId?, title, year?, runtime?, genres:[], moods:[], intensity?, emoji?, note?, watched, watchedAt?,
-//   stars?, wiki?, deTitle?, director?, cast?, country?, desc?, updatedBy?, deleted?} – alle Felder werden geteilt.
+//   wiki?, deTitle?, director?, cast?, country?, desc?, updatedBy?, deleted?} – alle Felder werden geteilt.
 //   catalogId verweist auf FILM_CATALOG (filme-data.js) für Beschreibung, Regie usw.
 // kv 'filme:seeded'  Startliste angelegt (danach nie wieder, auch wenn Filme gelöscht werden)
 // kv 'filme:heute'   {value:{date, filmId}, updatedAt, updatedBy} – Entscheidung für den heutigen Abend (geteilt)
@@ -16,6 +16,7 @@ import {
 import { today, formatDate } from '../../core/dates.js';
 import { MOODS, INTENSITY, GENRES, catalogFilm } from './filme-data.js';
 import { findPoster, forgetPoster } from './filme-poster.js';
+import { ratingsBlock, loadRatings, scoreText, filmRatingKey } from '../fitness/ratings.js';
 import { seedOnce, allFilms, getFilm, saveFilm, patchFilm, deleteFilm, getShared, setShared } from './filme-store.js';
 import { lookupFilm, findCandidates, candidateThumbs, infoFor, applyLookup, WIKI_FIELDS } from './filme-wiki.js';
 
@@ -233,12 +234,12 @@ function filmRow(f, ctx, bar) {
   return row;
 }
 
-function watchedRow(f, ctx) {
+function watchedRow(f, ctx, sum) {
   return h('button', { class: 'list-item film-done', onclick: () => openFilm(f, ctx) },
     poster(f),
     h('span', { class: 'list-main' },
       h('span', { class: 'list-title' }, f.title),
-      h('span', { class: 'list-sub' }, [f.watchedAt ? `gesehen am ${formatDate(f.watchedAt)}` : 'gesehen', f.stars ? '★'.repeat(f.stars) : null].filter(Boolean).join(' · '))),
+      h('span', { class: 'list-sub' }, [f.watchedAt ? `gesehen am ${formatDate(f.watchedAt)}` : 'gesehen', scoreText(sum) || null].filter(Boolean).join(' · '))),
     icon('chevR', 18));
 }
 
@@ -286,11 +287,9 @@ function openFilm(f, ctx) {
     f.updatedBy ? h('p', { class: 'small muted' }, `Zuletzt geändert von ${f.updatedBy}${f.updatedAt ? ' · ' + formatDate(new Date(f.updatedAt).toISOString().slice(0, 10)) : ''}`) : null,
   ];
   if (f.watched) {
-    body.push(field(`Gesehen${f.watchedAt ? ' am ' + formatDate(f.watchedAt) : ''} – deine Bewertung`, starRating(f.stars, async (v) => {
-      await patchFilm(f.id, { stars: v });
-      f.stars = v;
-      after();
-    })));
+    const slot = h('div', { class: 'rating-slot' });
+    body.push(h('p', { class: 'small muted' }, `Gesehen${f.watchedAt ? ' am ' + formatDate(f.watchedAt) : ''}`), slot);
+    ratingsBlock(filmRatingKey(f), { onChange: after }).then((b) => slot.replaceWith(b));
   }
   const sheet = openSheet({
     title: f.title,
@@ -512,6 +511,7 @@ async function render(el, ctx) {
   for (const id of [...selected]) if (!films.some((f) => f.id === id && !f.watched)) selected.delete(id);
   const open = films.filter((f) => !f.watched);
   const seen = films.filter((f) => f.watched).sort((a, b) => String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')));
+  const ratings = await loadRatings();
 
   el.append(pageHeader('Filme', {
     eyebrow: 'Filmabend',
@@ -561,7 +561,7 @@ async function render(el, ctx) {
   if (seen.length) {
     el.append(h('details', { class: 'card collapse', open: seenOpen, ontoggle: (e) => { seenOpen = e.currentTarget.open; } },
       h('summary', null, icon('check', 20), h('strong', null, `Schon gesehen (${seen.length})`), h('span', { class: 'collapse-hint small muted' }, 'antippen zum Aufklappen')),
-      h('div', { class: 'list' }, seen.map((f) => watchedRow(f, ctx)))));
+      h('div', { class: 'list' }, seen.map((f) => watchedRow(f, ctx, ratings.get(filmRatingKey(f)))))));
   }
 
   // Hintergrund: offline hinzugefügte Filme mit Wikipedia abgleichen, gemeinsame Liste abgleichen
@@ -588,7 +588,7 @@ async function reminderNote(slot, date) {
 }
 
 function summarizeDay(date, data) {
-  return data.itemsOf('film').filter((f) => !f.deleted && f.watched && f.watchedAt === date).map((f) => `🎬 „${f.title}“ gesehen${f.stars ? ' ' + '★'.repeat(f.stars) : ''}`);
+  return data.itemsOf('film').filter((f) => !f.deleted && f.watched && f.watchedAt === date).map((f) => `🎬 „${f.title}“ gesehen`);
 }
 
 registerModule({

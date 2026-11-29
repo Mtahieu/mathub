@@ -56,7 +56,7 @@ Aktuelle Typen:
 | item `food-fav` | **nicht mehr genutzt** seit 0.5.0 |
 | `supplements` (1/Tag) — **nicht mehr genutzt** seit 0.13.0 | `{taken:{itemId: Zeitstempel}}` |
 | item `supplement` — **nicht mehr genutzt** seit 0.13.0 | `{catalogId?, name, dose, slot, days[0–6], mode:'plan'|'bedarf'}` |
-| item `rating` | `{key, stars, history:[{date, stars, by}], updatedBy, deleted?}` – key = Rezept; wird geteilt |
+| item `rating` | `{id:'rating:<key>@<person>', key, user, name, score 1–10, date, updatedBy, deleted?}` – eine Bewertung pro Person; key = `rezept:<id>` oder `film:<filmId>`; Person = normalisierter Profilname; wird geteilt |
 | item `gegessen` | `{id:'gegessen:<datum>:<rezeptId>', recipeId, date, slot?, updatedBy, deleted?}` – wird geteilt |
 | kv `kochen:fotos2` / `kochen:fotoAus` | gemerkte Foto-Treffer je Rezept / ausgeblendete Fotos (nur Gerät) |
 | item `film` | `{catalogId?, title, year?, runtime?, genres:[], moods:[], intensity 1–3, emoji?, note?, watched, watchedAt?, stars?, wiki?, wikidata?, deTitle?, origTitle?, director?, cast?, country?, desc?, wikiCheckedAt?, wikiNeedsChoice?, deleted?}` |
@@ -151,6 +151,10 @@ Handy B: Link in WhatsApp antippen → Mathub öffnet sich → übernimmt automa
 ## Rezeptbilder
 
 `rezept-bild.js` zeichnet jedes Rezept als SVG aus seinen Zutaten (offline, ohne Netz): Gefäß nach Rezepttyp (Schüssel, Teller, Brett, Glas), Grundfarbe aus der Hauptzutat (`LOOK`: Farbe + Form je Zutat), Toppings als Röschen, Stücke, Scheiben, Blätter, Streusel, Soßen-Schwung; Anordnung mit festem Zufall pro Rezept-id. Neue Zutat → Eintrag in `LOOK`.
+
+## Bewertungen
+
+`fitness/ratings.js` (für Filme und Rezepte): 1–10 Punkte, **eine Bewertung pro Person** (Datensatz `rating:<key>@<person>`). Person = der lokal angegebene Name (fehlt er, fragt `ensureName()` beim ersten Bewerten). Jede Person ändert nur ihren eigenen Datensatz – beim Teilen kann niemand die Bewertung eines anderen überschreiben. `ratingsBlock(key)` zeigt die eigene Auswahl 1–10, die Bewertungen der anderen mit Namen und den Durchschnitt; `scoreText()` die Kurzform („8/10“, „Ø 7,5/10 (2)“). Namenswechsel → `renameRatings()` zieht eigene Bewertungen um. Migration 7: alte Sterne (1–5, ein Datensatz je Rezept bzw. `stars` am Film) → Punkte × 2, zugeordnet dem Namen in `updatedBy` (sonst eigener Name).
 
 ## Kochen
 

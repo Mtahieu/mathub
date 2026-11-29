@@ -11,10 +11,10 @@ import { on } from '../../core/events.js';
 import { parseHash } from '../../core/router.js';
 import { kv } from '../../core/db.js';
 import { getSettingsSync, updateSettings } from '../../core/settings.js';
-import { h, icon, card, pageHeader, segmented, openSheet, toast, field, textInput, fmtInt, starRating, emptyState } from '../../core/ui.js';
+import { h, icon, card, pageHeader, segmented, openSheet, toast, textInput, fmtInt, emptyState } from '../../core/ui.js';
 import { today, formatDate } from '../../core/dates.js';
 import { RECIPES, INGREDIENTS, CATEGORIES, MEALS, CUISINES, TAGS, EQUIPMENT, recipeById, formatAmount } from './food-data.js';
-import { loadRatings, rate } from './ratings.js';
+import { loadRatings, ratingsBlock, scoreText } from './ratings.js';
 import { recipeSvg, hasIngredientLook } from './rezept-bild.js';
 import { markEaten, unmarkEaten, eatenIndex } from './rezept-log.js';
 import { teaser } from './rezept-texte.js';
@@ -99,8 +99,6 @@ function nutRow(n) {
 
 async function openRecipe(r, ctx) {
   const after = () => ctx.refresh();
-  const ratings = await loadRatings();
-  const rec = ratings.get(rKey(r));
   const log = (await eatenIndex()).byRecipe.get(r.id) || [];
   const eatenToday = log.some((e) => e.date === today());
   let n = persons();
@@ -138,11 +136,9 @@ async function openRecipe(r, ctx) {
   ];
   if (log.length) {
     body.push(h('p', { class: 'small muted' }, `${log.length}× gegessen · zuletzt ${formatDate(log[0].date)}${log[0].updatedBy ? ` (${log[0].updatedBy})` : ''}`));
-    body.push(field('Deine Bewertung', starRating(rec?.stars, async (v) => {
-      await rate(rKey(r), v);
-      toast(v ? 'Bewertung gespeichert' : 'Bewertung entfernt');
-      after();
-    }), rec?.updatedBy ? `Zuletzt bewertet von ${rec.updatedBy}` : null));
+    const slot = h('div', { class: 'rating-slot' });
+    body.push(slot);
+    ratingsBlock(rKey(r), { onChange: after }).then((b) => slot.replaceWith(b));
   }
   const sheet = openSheet({
     title: r.name,
@@ -183,9 +179,9 @@ function dishOfTheDay(eaten) {
 
 function eatenBadge(r, eaten, ratings) {
   const log = eaten.byRecipe.get(r.id);
-  const stars = ratings.get(rKey(r))?.stars;
-  if (!log && !stars) return null;
-  return h('span', { class: 'ftile-badge' }, log ? `✓ ${log.length}×` : '', stars ? ` ${'★'.repeat(stars)}` : '');
+  const sc = scoreText(ratings.get(rKey(r)));
+  if (!log && !sc) return null;
+  return h('span', { class: 'ftile-badge' }, [log ? `✓ ${log.length}×` : '', sc].filter(Boolean).join(' · '));
 }
 
 function foodTile(r, ctx, eaten, ratings, { wide = false } = {}) {
@@ -253,7 +249,7 @@ async function renderRecipes(el, ctx) {
     const shown = RECIPES.filter((r) => (filter.meal === 'alle' || r.meals.includes(filter.meal))
       && (!filter.tag || r.allTags.includes(filter.tag))
       && (!q || r.name.toLowerCase().includes(q) || teaser(r).toLowerCase().includes(q) || r.ing.some(([id]) => INGREDIENTS[id]?.name.toLowerCase().includes(q))));
-    const stars = (r) => ratings.get(rKey(r))?.stars ?? 0;
+    const stars = (r) => ratings.get(rKey(r))?.avg ?? 0;   // Ø-Punkte (1–10) zum Sortieren
     const open = shown.filter((r) => !eaten.byRecipe.has(r.id)).sort((a, b) => stars(b) - stars(a) || a.name.localeCompare(b.name, 'de'));
     const done = shown.filter((r) => eaten.byRecipe.has(r.id))
       .sort((a, b) => stars(b) - stars(a) || (eaten.byRecipe.get(b.id)[0].date > eaten.byRecipe.get(a.id)[0].date ? 1 : -1));

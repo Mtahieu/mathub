@@ -756,3 +756,22 @@ details.collapse .fgrid { margin-top: 4px; }
 .ka-source { margin: 2px 0 0; }
 .home-slot { min-height: 0; }
 .lokal-btn { width: 100%; text-decoration: none; }
+
+/* ---------- Bewertungen 1–10 ---------- */
+.score-picker { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.score-btn {
+  --c: hsl(calc((var(--n) - 1) * 13) 75% 50%);
+  min-height: 40px; padding: 0; border-radius: calc(10px * var(--rs, 1)); border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--muted); font: inherit; font-weight: 750; font-size: .9rem; cursor: pointer;
+}
+.score-btn.on { background: color-mix(in srgb, var(--c) 22%, var(--surface-2)); color: var(--text); border-color: transparent; }
+.score-btn.cur { background: var(--c); color: #fff; box-shadow: 0 3px 10px color-mix(in srgb, var(--c) 45%, transparent); }
+.score-badge {
+  --c: hsl(calc((var(--n) - 1) * 13) 70% 45%);
+  font-weight: 800; font-size: .85rem; padding: 3px 10px; border-radius: 99px; color: #fff; background: var(--c);
+}
+.rating-block { display: flex; flex-direction: column; gap: 10px; }
+.rating-others { display: flex; flex-direction: column; gap: 6px; }
+.rating-other { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: calc(10px * var(--rs, 1)); background: var(--surface-2); }
+.rating-name { font-weight: 650; }
+.rating-avg { margin: 0; }
