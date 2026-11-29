@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0 – 2026-11-29
+
+- **Neue Filmliste „🔮 The Unknown“** (eingeklappt über „Schon gesehen“): für Filme, die noch keiner von euch kennt, die aber cool sein könnten. Hinzufügen direkt in der Liste (mit Wikipedia-Abgleich), „Merken“ setzt einen Film auf die normale Merkliste; im Bearbeiten-Dialog lässt sich die Liste jederzeit wechseln. Wird per WhatsApp mitgeteilt.
+
 ## 0.20.1 – 2026-11-29
 
 - Nach „💬 Jetzt teilen“ zeigt das Banner **„✓ Schon geteilt“** und bleibt stehen, bis du es mit „Schließen“ wegklickst. Kommt vorher eine neue Änderung dazu, erscheint wieder „Jetzt teilen“.

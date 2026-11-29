@@ -777,3 +777,6 @@ details.collapse .fgrid { margin-top: 4px; }
 .rating-avg { margin: 0; }
 .share-banner.done { border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); }
 .share-banner.done .share-banner-text { color: var(--accent); }
+.unknown-icon { font-size: 1.15rem; line-height: 1; }
+details.collapse.unknown { gap: 10px; }
+details.collapse.unknown[open] > summary { margin-bottom: 0; }

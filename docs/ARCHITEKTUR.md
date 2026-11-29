@@ -120,6 +120,10 @@ GitHub Actions (cron, UTC) ──leeres Signal (VAPID)──▶ Push-Dienst ─�
 - Abo abgelaufen → Workflow schlägt fehl (GitHub schickt eine Mail) → in der App neu einrichten.
 - GitHub pausiert Zeitpläne in Repos ohne Commits nach 60 Tagen – dann im Actions-Tab wieder aktivieren.
 
+## The Unknown
+
+Filme mit `list: 'unknown'` stehen nicht auf der Merkliste (und nicht in „Hilf mir zu entscheiden!“), sondern eingeklappt unter „🔮 The Unknown“ – Filme, die noch keiner kennt. „Merken“ setzt `list` auf `null`. Das Feld wird wie alle Film-Felder geteilt.
+
 ## Teilen per WhatsApp
 
 ```

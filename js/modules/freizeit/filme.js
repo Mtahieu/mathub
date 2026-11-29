@@ -1,6 +1,6 @@
 // Filme: Merkliste mit „gesehen“-Haken, „Hilf mir zu entscheiden!“; Teilen per WhatsApp (teilen.js).
 // items kind 'film': {catalogId?, title, year?, runtime?, genres:[], moods:[], intensity?, emoji?, note?, watched, watchedAt?,
-//   wiki?, deTitle?, director?, cast?, country?, desc?, updatedBy?, deleted?} – alle Felder werden geteilt.
+//   list? ('unknown' = Liste „The Unknown“: kennt noch keiner, könnte cool sein), wiki?, deTitle?, director?, cast?, country?, desc?, updatedBy?, deleted?} – alle Felder werden geteilt.
 //   catalogId verweist auf FILM_CATALOG (filme-data.js) für Beschreibung, Regie usw.
 // kv 'filme:seeded'  Startliste angelegt (danach nie wieder, auch wenn Filme gelöscht werden)
 // kv 'filme:heute'   {value:{date, filmId}, updatedAt, updatedBy} – Entscheidung für den heutigen Abend (geteilt)
@@ -234,6 +234,18 @@ function filmRow(f, ctx, bar) {
   return row;
 }
 
+function unknownRow(f, ctx) {
+  return h('div', { class: 'film-row' },
+    h('button', { class: 'film-body', type: 'button', onclick: () => openFilm(f, ctx) },
+      poster(f),
+      h('span', { class: 'list-main' },
+        h('span', { class: 'list-title' }, f.title),
+        h('span', { class: 'list-sub' }, [f.year, minutes(f)].filter(Boolean).join(' · ')),
+        h('span', { class: 'list-sub' }, [genreText(f), f.updatedBy ? `von ${f.updatedBy}` : null].filter(Boolean).join(' · ')))),
+    h('button', { class: 'film-seen', type: 'button', 'aria-label': `${f.title} auf die Merkliste`, onclick: async () => { await moveToList(f, null); ctx.refresh(); } },
+      icon('plus', 18), h('span', null, 'Merken')));
+}
+
 function watchedRow(f, ctx, sum) {
   return h('button', { class: 'list-item film-done', onclick: () => openFilm(f, ctx) },
     poster(f),
@@ -298,12 +310,22 @@ function openFilm(f, ctx) {
       h('button', { class: 'btn', onclick: () => { sheet.close(); openEditor(f, ctx); } }, icon('edit', 18), ' Bearbeiten'),
       f.watched
         ? h('button', { class: 'btn', onclick: async () => { await setWatched(f, false); sheet.close(); toast('Wieder auf der Liste'); after(); } }, 'Nicht gesehen')
-        : h('button', { class: 'btn btn-primary', onclick: () => { sheet.close(); markWatched(f, after); } }, icon('check', 18), ' Gesehen'),
+        : f.list === 'unknown'
+          ? h('button', { class: 'btn btn-primary', onclick: async () => { sheet.close(); await moveToList(f, null); after(); } }, icon('plus', 18), ' Merken')
+          : h('button', { class: 'btn btn-primary', onclick: () => { sheet.close(); markWatched(f, after); } }, icon('check', 18), ' Gesehen'),
     ],
   });
 }
 
-function openEditor(f, ctx) {
+/** Zwischen Merkliste (null) und „The Unknown“ ('unknown') verschieben. */
+async function moveToList(f, list) {
+  await patchFilm(f.id, { list });
+  selected.delete(f.id);
+  toast(list === 'unknown' ? `„${f.title}“ liegt jetzt in The Unknown` : `„${f.title}“ ist jetzt auf der Merkliste`);
+}
+
+function openEditor(f, ctx, { unknown = false } = {}) {
+  let list = f ? (f.list === 'unknown' ? 'unknown' : 'merk') : (unknown ? 'unknown' : 'merk');
   const title = textInput({ value: f?.title || '', placeholder: 'Filmtitel', maxlength: 80 });
   const runtime = intInput({ value: f?.runtime ?? null, placeholder: 'z. B. 110' });
   const note = textarea({ value: f?.note || '', placeholder: 'Notiz, z. B. wer ihn empfohlen hat', rows: 2 });
@@ -326,9 +348,11 @@ function openEditor(f, ctx) {
   let intensity = String(f?.intensity || 2);
   let intensityTouched = false;
   const sheet = openSheet({
-    title: f ? 'Film bearbeiten' : 'Film hinzufügen',
+    title: f ? 'Film bearbeiten' : unknown ? 'Film für The Unknown' : 'Film hinzufügen',
     body: [
       field('Titel', title),
+      field('Liste', segmented([{ value: 'merk', label: 'Merkliste' }, { value: 'unknown', label: '🔮 The Unknown' }], list, (v) => { list = v; }),
+        'The Unknown: kennt noch keiner – könnte aber cool sein.'),
       field('Laufzeit (Minuten)', runtime, 'Optional – hilft bei „max. 2 Stunden“.'),
       field('Kategorien', genreChips),
       field('Stimmung', moodChips),
@@ -366,6 +390,7 @@ function openEditor(f, ctx) {
           const saved = await saveFilm({
             ...base,
             title: t, runtime: readNum(runtime), genres: [...genres], moods: [...moods], intensity: Number(intensity), note: note.value.trim(),
+            list: list === 'unknown' ? 'unknown' : null,
             ...(intensityTouched ? { intensityManual: true } : {}),
           });
           sheet.close();
@@ -501,6 +526,7 @@ function tonightCard(f, ctx) {
 // ---------- Aktualisieren, wenn per Link etwas übernommen wurde ----------
 let current = null;
 let seenOpen = false;   // „Schon gesehen“ aufgeklappt? (bleibt beim Neuzeichnen erhalten)
+let unknownOpen = false;   // „The Unknown“ aufgeklappt?
 on('teilen:import', () => {
   if (current && parseHash().path === current.path) current.refresh();
 });
@@ -508,8 +534,9 @@ on('teilen:import', () => {
 async function render(el, ctx) {
   current = ctx;
   const films = await loadFilms();
-  for (const id of [...selected]) if (!films.some((f) => f.id === id && !f.watched)) selected.delete(id);
-  const open = films.filter((f) => !f.watched);
+  for (const id of [...selected]) if (!films.some((f) => f.id === id && !f.watched && f.list !== 'unknown')) selected.delete(id);
+  const open = films.filter((f) => !f.watched && f.list !== 'unknown');
+  const unknownList = films.filter((f) => !f.watched && f.list === 'unknown');
   const seen = films.filter((f) => f.watched).sort((a, b) => String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')));
   const ratings = await loadRatings();
 
@@ -557,6 +584,12 @@ async function render(el, ctx) {
     ? h('div', { class: 'list' }, shown.map((f) => filmRow(f, ctx, bar)))
     : emptyState('Alles gesehen! Füge neue Filme hinzu.', h('button', { class: 'btn', onclick: () => openEditor(null, ctx) }, 'Film hinzufügen'))));
   if (open.length >= 2) el.append(bar.el);
+
+  el.append(h('details', { class: 'card collapse unknown', open: unknownOpen, ontoggle: (e) => { unknownOpen = e.currentTarget.open; } },
+    h('summary', null, h('span', { class: 'unknown-icon' }, '🔮'), h('strong', null, `The Unknown (${unknownList.length})`), h('span', { class: 'collapse-hint small muted' }, 'antippen zum Aufklappen')),
+    h('p', { class: 'small muted' }, 'Filme, die noch keiner von uns kennt – die aber cool sein könnten. „Merken“ setzt sie auf die Merkliste.'),
+    unknownList.length ? h('div', { class: 'list' }, unknownList.map((f) => unknownRow(f, ctx))) : null,
+    h('button', { class: 'btn block', onclick: () => openEditor(null, ctx, { unknown: true }) }, icon('plus', 18), ' Film zu The Unknown hinzufügen')));
 
   if (seen.length) {
     el.append(h('details', { class: 'card collapse', open: seenOpen, ontoggle: (e) => { seenOpen = e.currentTarget.open; } },
