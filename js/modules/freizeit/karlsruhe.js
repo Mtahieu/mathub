@@ -20,12 +20,18 @@ const LOKAL_APPSTORE = 'https://apps.apple.com/de/app/lokal/id6752640011';
 const lokalHref = () => {
   const ua = navigator.userAgent;
   if (/android/i.test(ua)) {
-    return `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=co.lokalapp.app;S.browser_fallback_url=${encodeURIComponent(LOKAL_PLAY)};end`;
+    return `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=co.lokalapp.app;S.browser_fallback_url=${encodeURIComponent(LOKAL_PLAY)};end`;
   }
   if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return LOKAL_APPSTORE;
   return LOKAL_PLAY;
 };
-const lokalButton = () => h('a', { class: 'btn lokal-btn', href: lokalHref(), target: '_blank', rel: 'noopener' }, '✨ Mehr in lokal ansehen');
+// Wichtig: Android-Intent im selben Fenster öffnen – aus einem neuen Tab (target=_blank) bzw. aus der
+// installierten Web-App startet Chrome keine App und springt sofort zum Ersatz-Link (Play Store).
+const isAndroid = () => /android/i.test(navigator.userAgent);
+const lokalButton = () => h('a', {
+  class: 'btn lokal-btn', href: lokalHref(),
+  ...(isAndroid() ? { onclick: (e) => { e.preventDefault(); window.location.href = lokalHref(); } } : { target: '_blank', rel: 'noopener' }),
+}, '✨ Mehr in lokal ansehen');
 
 const pad = (n) => String(n).padStart(2, '0');
 const hm = (sec) => { const d = new Date(sec * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };

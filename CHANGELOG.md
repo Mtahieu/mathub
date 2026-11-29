@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.0 – 2026-11-29
+
+- **Pinnwand auf der Startseite:** Hinterlasst euch kurze Nachrichten („Heute Pizza?“, „Bin um 7 da“). Jede Person hat ihre eigene Zettelfarbe; Nachrichten von anderen sind als „neu“ markiert, bis du sie gesehen hast. Mit gekoppelten Handys kommen sie nach wenigen Sekunden an, sonst über den WhatsApp-Link. Nachrichten lassen sich entfernen (fremde mit Rückfrage); angezeigt werden die letzten 30 Tage.
+- **Behoben:** „✨ Mehr in lokal ansehen“ öffnet auf Android jetzt die installierte lokal-App, statt immer den Play Store zu zeigen (der Link wurde in einem neuen Tab geöffnet – daraus darf Chrome keine App starten).
+
 ## 0.25.0 – 2026-11-29
 
 - **Kochmodus:** Im Rezept „👩‍🍳 Kochmodus starten“ zeigt die Schritte groß und einzeln, mit Weiter/Zurück (oder wischen). Der Bildschirm bleibt dabei an. „🥕 Zutaten“ blendet die Mengen für die gewählte Personenzahl ein.

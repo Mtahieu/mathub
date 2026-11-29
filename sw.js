@@ -4,7 +4,7 @@
 import { buildReminder, slotForHour } from './js/core/reminders.js';
 import { kv } from './js/core/db.js';
 
-const VERSION = '0.25.0';
+const VERSION = '0.26.0';
 const CACHE = `mathub-${VERSION}`;
 const POSTER_CACHE = 'posters-v1';   // Filmposter von Wikipedia – bleibt über Updates erhalten
 const POSTER_HOST = 'upload.wikimedia.org';
@@ -34,6 +34,7 @@ const PRECACHE = [
   './js/core/update.js',
   './js/modules/index.js',
   './js/modules/hub/home.js',
+  './js/modules/hub/pinnwand.js',
   './js/modules/hub/home-quotes.js',
   './js/modules/hub/settings.js',
   './js/modules/fitness/food-data.js',

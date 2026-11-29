@@ -15,10 +15,10 @@ export const SHARED_KV = ['filme:heute'];
 
 /**
  * Weitere item-Arten, die mit der gemeinsamen Datei geteilt werden (pro id gewinnt der neuere Datensatz).
- * rating = Bewertungen, gegessen = gegessene Rezepte, einkauf = Einkaufsliste (Rezepte & Haken). Neue Art → hier eintragen; die Datensätze
+ * rating = Bewertungen, gegessen = gegessene Rezepte, einkauf = Einkaufsliste (Rezepte & Haken), notiz = Pinnwand. Neue Art → hier eintragen; die Datensätze
  * brauchen eine feste id, updatedAt (items.put) und beim Löschen {deleted:true} statt items.delete.
  */
-export const EXTRA_SYNC_KINDS = ['rating', 'gegessen', 'einkauf'];
+export const EXTRA_SYNC_KINDS = ['rating', 'gegessen', 'einkauf', 'notiz'];
 const SEED_TS = Date.parse('2026-11-17');   // Startliste – älter als jede spätere Änderung
 
 /** Name, der bei Änderungen mitgespeichert wird (Profil-Name aus den Einstellungen). */
