@@ -208,27 +208,45 @@ function poster(f, size = 'sm') {
   return tile;
 }
 
+/**
+ * Langes Drücken (≈ 0,45 s) löst onLong aus (mit kurzer Vibration), ein normaler Tipp onTap.
+ * Bewegt sich der Finger (Scrollen), passiert nichts.
+ */
+function onLongPress(el, onLong, onTap) {
+  let timer = null; let fired = false; let sx = 0; let sy = 0;
+  const cancel = () => clearTimeout(timer);
+  el.addEventListener('pointerdown', (e) => {
+    fired = false; sx = e.clientX; sy = e.clientY; cancel();
+    timer = setTimeout(() => { fired = true; navigator.vibrate?.(15); onLong(); }, 450);
+  });
+  el.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) cancel(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, cancel);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('click', (e) => {
+    if (fired) { e.preventDefault(); fired = false; return; }
+    onTap();
+  });
+}
+
 function filmRow(f, ctx, bar) {
   const isSel = selected.has(f.id);
   const row = h('div', { class: 'film-row' + (isSel ? ' sel' : '') });
-  const selBtn = h('button', {
-    class: 'film-select', type: 'button', 'aria-pressed': String(isSel), 'aria-label': `${f.title} auswählen`,
-    onclick: () => {
-      if (selected.has(f.id)) selected.delete(f.id); else selected.add(f.id);
-      const on = selected.has(f.id);
-      row.classList.toggle('sel', on);
-      selBtn.setAttribute('aria-pressed', String(on));
-      bar.update();
-    },
-  }, icon('check', 18));
-  row.append(
-    selBtn,
-    h('button', { class: 'film-body', type: 'button', onclick: () => openFilm(f, ctx) },
+  const body = h('button', { class: 'film-body', type: 'button', 'aria-pressed': String(isSel), 'aria-label': `${f.title} – lange drücken zum Auswählen` },
       poster(f),
       h('span', { class: 'list-main' },
         h('span', { class: 'list-title' }, f.title),
         h('span', { class: 'list-sub' }, [f.year, minutes(f)].filter(Boolean).join(' · ')),
-        h('span', { class: 'list-sub' }, [genreText(f), moodEmojis(f)].filter(Boolean).join(' · ')))),
+        h('span', { class: 'list-sub' }, [genreText(f), moodEmojis(f)].filter(Boolean).join(' · '))));
+  const toggle = () => {
+    if (selected.has(f.id)) selected.delete(f.id); else selected.add(f.id);
+    const on = selected.has(f.id);
+    row.classList.toggle('sel', on);
+    body.setAttribute('aria-pressed', String(on));
+    bar.update();
+  };
+  // Lang drücken = auswählen; sobald etwas ausgewählt ist, reicht ein kurzer Tipp zum An-/Abwählen.
+  onLongPress(body, toggle, () => (selected.size ? toggle() : openFilm(f, ctx)));
+  row.append(body,
     h('button', { class: 'film-seen', type: 'button', 'aria-label': `${f.title} als gesehen markieren`, onclick: () => markWatched(f, () => ctx.refresh()) },
       icon('eye', 18), h('span', null, 'Gesehen')));
   return row;
@@ -265,7 +283,7 @@ function decideBar(films, ctx) {
     btn.hidden = n < 2;
     el.classList.toggle('active', n >= 2);
     btn.replaceChildren('🎲 Hilf mir zu entscheiden!', n >= 2 ? ` (${n})` : '');
-    hint.textContent = n === 0 ? 'Tippe die Kreise an, um Filme für heute auszuwählen.' : n === 1 ? 'Wähle mindestens noch einen Film.' : '';
+    hint.textContent = n === 0 ? 'Lange auf einen Film drücken, um ihn für heute auszuwählen.' : n === 1 ? 'Tippe mindestens noch einen Film an.' : '';
     hint.hidden = n >= 2;
   };
   btn.addEventListener('click', () => openDecider(films.filter((f) => selected.has(f.id)), ctx));

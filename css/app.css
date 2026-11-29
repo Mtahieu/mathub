@@ -575,12 +575,14 @@ details.measures[open] summary { margin-bottom: 10px; }
 .tag.genre { color: var(--accent); background: var(--accent-soft); }
 .film-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
 .film-row:first-child { border-top: 0; padding-top: 2px; }
-.film-select {
-  flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--surface-3); background: none;
-  color: transparent; display: grid; place-items: center; cursor: pointer; padding: 0;
+.film-row.sel .film-row { margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: calc(12px * var(--rs, 1)); transition: background .15s; }
+.film-row .film-body { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.film-row.sel { background: var(--accent-soft); }
+.film-row.sel .poster { box-shadow: 0 0 0 2px var(--accent); position: relative; }
+.film-row.sel .poster::after {
+  content: '✓'; position: absolute; right: 3px; bottom: 3px; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; font-size: .75rem; font-weight: 900; background: var(--accent); color: var(--accent-ink);
 }
-.film-row.sel .film-select { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.film-row.sel .poster { box-shadow: 0 0 0 2px var(--accent); }
 .film-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; background: none; border: 0; color: inherit; text-align: left; padding: 0; cursor: pointer; font: inherit; }
 .film-seen {
   flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0;

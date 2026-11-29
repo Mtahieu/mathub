@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.3 – 2026-11-29
+
+- **Filme auswählen per langem Drücken** statt mit Kreisen links: lange auf einen Film drücken markiert ihn (kurze Vibration, Eintrag farbig hinterlegt, ✓ am Poster). Sobald etwas markiert ist, reicht ein kurzer Tipp zum An- und Abwählen; ohne Markierung öffnet ein Tipp wie gewohnt die Details. Mehr Platz in der Liste.
+
 ## 0.22.2 – 2026-11-29
 
 - Der Filmpalast-Knopf in der Kino-Vorschau führt jetzt direkt zur „Demnächst“-Seite des Filmpalasts (filmpalast.net/demnaechst).
