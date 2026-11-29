@@ -17,7 +17,7 @@ import { findPoster } from './filme-poster.js';
 const SPARQL = 'https://query.wikidata.org/sparql';
 const KINOS = [
   { name: 'Filmpalast am ZKM', sub: 'CineStar · Brauerstraße 40', url: 'https://www.cinestar.de/kino-karlsruhe-filmpalast-am-zkm' },
-  { name: 'Schauburg', sub: 'Programmkino · Marienstraße 16', url: 'https://www.schauburg.de/' },
+  { name: 'Schauburg', sub: 'Programmkino · Marienstraße 16', url: 'https://www.schauburg.de/vorschau' },
   { name: 'Universum City', sub: 'Kinopolis · Kaiserstraße 152–154', url: 'https://app.kinopolis.de/ka/filmstarts' },
 ];
 const FRESH_MS = 24 * 3600 * 1000;

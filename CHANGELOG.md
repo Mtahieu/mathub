@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.1 – 2026-11-29
+
+- Der Schauburg-Knopf in der Kino-Vorschau führt jetzt direkt zur Vorschau-Seite der Schauburg (schauburg.de/vorschau).
+
 ## 0.22.0 – 2026-11-29
 
 - **„🍿 Vorschau“ auf der Filme-Seite** (oben neben Teilen): alle Kinostarts in Deutschland des Monats, nach Startdatum, mit Poster, deutschem und Originaltitel; mit ‹ › durch die Monate blättern. Pro Film „Merken“ oder „🔮“ (The Unknown) – mit Beschreibung, Regie, Laufzeit, Kategorien von Wikipedia. Filme, die ihr schon habt, sind markiert.
