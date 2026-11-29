@@ -128,6 +128,15 @@ GitHub Actions (cron, UTC) ──leeres Signal (VAPID)──▶ Push-Dienst ─�
 
 Filme mit `list: 'unknown'` stehen nicht auf der Merkliste (und nicht in „Hilf mir zu entscheiden!“), sondern eingeklappt unter „🔮 The Unknown“ – Filme, die noch keiner kennt. „Merken“ setzt `list` auf `null`. Das Feld wird wie alle Film-Felder geteilt.
 
+## Verbinden (automatischer Abgleich)
+
+`freizeit/verbindung.js` (Seite `#/verbinden`, Teilen-Knopf auf Filme/Kochen): Handy A erzeugt ein Geheimnis (32 Zufallsbytes) und zeigt `#/koppeln?k=<geheimnis>` als QR-Code (`qr.js`, eigener Erzeuger, geprüft gegen die Python-Bibliothek `qrcode`). Daraus abgeleitet: ntfy-Kanal `mathub_<sha256('topic:'+k)[:32]>` und AES-GCM-Schlüssel `sha256('key:'+k)`.
+- Nachricht: `{v, device, name, type: neu|voll|hallo, payload}` → JSON → deflate-raw → AES-GCM (zufälliger IV) → Base64url; über 3600 Zeichen in Teile `m1|<id>|<i>|<n>|<teil>` zerlegt (ntfy-Limit 4 KB).
+- Senden: 2,5 s nach jeder relevanten Änderung die Datensätze seit `lastSentAt` (wie `buildPayload` in teilen.js). Empfangen: beim Öffnen, bei Rückkehr in die App und alle 15 s `GET ntfy.sh/<kanal>/json?poll=1&since=<letzte id>`; Übernahme mit `importPayload` (pro Datensatz gewinnt der neuere).
+- ntfy hält Nachrichten ca. 12 h: Wer länger als 11 h nicht abgeglichen hat, schickt beim Öffnen den vollen Stand und `hallo` – die anderen antworten mit ihrem vollen Stand.
+- Gekoppelt und Partner bekannt → kein „Jetzt teilen“-Banner mehr; WhatsApp bleibt als Notlösung (`#/teilen`).
+- kv `verbindung` `{secret, deviceId, partners:{deviceId: name}, lastId, lastPollAt, lastSentAt, lastError}`.
+
 ## Teilen per WhatsApp
 
 ```

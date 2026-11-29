@@ -227,7 +227,7 @@ async function renderRecipes(el, ctx) {
     actions: [
       h('button', { class: 'icon-btn persons-btn', 'aria-label': 'Personenzahl', onclick: () => openPersons(ctx) }, '👥', h('span', null, persons())),
       h('a', { class: 'icon-btn badge-host', 'aria-label': 'Einkaufsliste', href: '#/kochen?v=einkauf' }, icon('list'), cartCount ? h('span', { class: 'count-badge' }, cartCount) : null),
-      h('a', { class: 'icon-btn', 'aria-label': 'Teilen per WhatsApp', href: '#/teilen' }, icon('share')),
+      h('a', { class: 'icon-btn', 'aria-label': 'Teilen & Verbinden', href: '#/verbinden' }, icon('share')),
     ],
   }));
 

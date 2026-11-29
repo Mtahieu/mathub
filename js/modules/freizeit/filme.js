@@ -562,7 +562,7 @@ async function render(el, ctx) {
     eyebrow: 'Filmabend',
     actions: [
       h('a', { class: 'btn small vorschau-btn', href: '#/kino', 'aria-label': 'Vorschau: Kinostarts' }, '🍿 Vorschau'),
-      h('a', { class: 'icon-btn', 'aria-label': 'Teilen per WhatsApp', href: '#/teilen' }, icon('share')),
+      h('a', { class: 'icon-btn', 'aria-label': 'Teilen & Verbinden', href: '#/verbinden' }, icon('share')),
       h('button', { class: 'icon-btn', 'aria-label': 'Film hinzufügen', onclick: () => openEditor(null, ctx) }, icon('plus')),
     ],
   }));

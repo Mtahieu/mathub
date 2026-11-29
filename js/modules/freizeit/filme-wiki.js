@@ -126,11 +126,13 @@ async function qidsFromWikidata(query, language) {
  */
 export async function findCandidates(input) {
   const { title, year: wantYear } = splitYear(input);
-  const settle = (p) => p.catch(() => []);
+  let failed = 0;
+  const settle = (p) => p.catch(() => { failed++; return []; });
   const lists = await Promise.all([
     settle(qidsFromWikidata(title, 'de')), settle(qidsFromWikidata(title, 'en')),
     settle(qidsFromWiki(DE, `${title} Film`)), settle(qidsFromWiki(EN, `${title} film`)),
   ]);
+  if (failed === lists.length) throw new TypeError('Wikipedia nicht erreichbar');   // offline ≠ „nichts gefunden“
   const rank = new Map();
   lists.forEach((list) => list.forEach((q, i) => rank.set(q, Math.min(rank.get(q) ?? 99, i))));
   const qids = [...rank.keys()].slice(0, 40);

@@ -15,6 +15,7 @@ import './hub/settings.js';
 // Filme
 import './freizeit/filme.js';
 import './freizeit/teilen.js';
+import './freizeit/verbindung.js';
 import './freizeit/karlsruhe.js';
 import './freizeit/kino.js';
 

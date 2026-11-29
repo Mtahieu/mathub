@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0 – 2026-11-29
+
+- **Automatisch teilen statt WhatsApp:** Unter Filme/Kochen → Teilen-Symbol → „Verbinden“ zeigt dein Handy einen QR-Code. Deine Freundin scannt ihn mit der Kamera – fertig. Ab dann landen gesehene Filme, Bewertungen, gegessene Rezepte, neue Filme und „Heute Abend“ automatisch nach wenigen Sekunden auf dem anderen Handy (mit Hinweis „Neu von …“), sobald Mathub dort offen ist.
+- **Ohne Konto, Ende-zu-Ende verschlüsselt:** Der Abgleich läuft über ntfy.sh, einen kostenlosen Nachrichtendienst ohne Anmeldung; der Schlüssel steckt nur im QR-Code, der Dienst sieht nur verschlüsselte Daten. Nach mehr als 12 Stunden Pause schicken sich die Apps automatisch den kompletten Stand.
+- QR-Code wird in der App selbst erzeugt (offline). „Nicht beisammen? Link schicken“ zum Koppeln aus der Ferne. WhatsApp-Teilen bleibt als Notlösung; das Banner „Jetzt teilen“ erscheint nur noch ohne Kopplung.
+- Behoben: Ist Wikipedia nicht erreichbar, wird ein neuer Film nicht mehr fälschlich als „Film zuordnen“ markiert – der Abgleich folgt später.
+
 ## 0.22.3 – 2026-11-29
 
 - **Filme auswählen per langem Drücken** statt mit Kreisen links: lange auf einen Film drücken markiert ihn (kurze Vibration, Eintrag farbig hinterlegt, ✓ am Poster). Sobald etwas markiert ist, reicht ein kurzer Tipp zum An- und Abwählen; ohne Markierung öffnet ein Tipp wie gewohnt die Details. Mehr Platz in der Liste.

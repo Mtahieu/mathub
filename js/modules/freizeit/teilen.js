@@ -66,7 +66,7 @@ async function decode(code) {
 // ---------- Paket bauen ----------
 const ts = (r) => Number(r?.updatedAt) || 0;
 
-async function buildPayload({ since = 0 } = {}) {
+export async function buildPayload({ since = 0 } = {}) {
   await seedOnce();
   const newer = (r) => ts(r) > since;
   const films = (await allFilms({ withDeleted: true })).filter(newer);
@@ -80,7 +80,7 @@ async function buildPayload({ since = 0 } = {}) {
   return { a: APP, v: PAYLOAD_VERSION, from: me(), at: Date.now(), films, items: extra, shared };
 }
 
-function summarize(p) {
+export function summarize(p) {
   const parts = [];
   const f = p.films.length; const r = p.items.rating?.length || 0; const g = p.items.gegessen?.length || 0;
   if (f) parts.push(`${f} ${f === 1 ? 'Film' : 'Filme'}`);
@@ -215,8 +215,15 @@ function showShared() {
   requestAnimationFrame(() => el.classList.add('show'));
 }
 
+/** Gekoppelt (verbindung.js) und das andere Handy hat sich schon gemeldet → automatisch, kein Banner nötig. */
+async function autoShared() {
+  const c = await kv.get('verbindung', null);
+  return !!(c?.secret && Object.keys(c.partners || {}).length);
+}
+
 async function updateBanner() {
   const cfg = await shareConfig();
+  if (await autoShared()) { hideBanner(); return; }
   if (!cfg.pending) {
     if (!sharedShown) hideBanner();
     return;
@@ -240,6 +247,7 @@ function startBanner() {
     const relevant = (e?.store === 'items' && (e.kind === 'film' || EXTRA_SYNC_KINDS.includes(e.kind)))
       || (e?.store === 'kv' && SHARED_KV.includes(e.type));
     if (!relevant || ['import', 'seed'].includes(e.source)) return;
+    if (await autoShared()) return;   // läuft automatisch über „Verbinden“
     const cfg = await shareConfig();
     await saveShareConfig({ pending: (cfg.pending || 0) + 1 });
     updateBanner();
@@ -261,7 +269,10 @@ async function render(el, ctx) {
   const name = textInput({ value: s.profile.name, placeholder: 'z. B. Mathieu', maxlength: 40 });
   const phone = textInput({ value: cfg.phone, placeholder: 'z. B. 49170 1234567' });
   phone.setAttribute('inputmode', 'tel');
-  el.append(card('So geht’s', { iconName: 'share' },
+  el.append(h('a', { class: 'banner', href: '#/verbinden' }, icon('share'),
+    h('div', { style: { flex: 1 } }, h('strong', null, 'Lieber automatisch?'), h('div', { class: 'small muted' }, 'Handys einmal per QR-Code koppeln – dann wird alles von selbst geteilt.')),
+    icon('chevR', 18)));
+  el.append(card('So geht’s per WhatsApp', { iconName: 'share' },
     h('ol', { class: 'steps small' },
       h('li', null, 'Du änderst etwas – z. B. Film gesehen, Rezept bewertet oder gegessen.'),
       h('li', null, 'Unten erscheint „Jetzt teilen“ → WhatsApp öffnet sich mit einer fertigen Nachricht.'),

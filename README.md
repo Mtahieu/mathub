@@ -20,7 +20,7 @@ Neue Versionen werden automatisch erkannt. Beim Öffnen erscheint oben **„Neue
 
 Alle Daten liegen nur auf dem Handy. Filme sowie gegessene und bewertete Rezepte teilst du **per WhatsApp** (Link antippen = übernehmen) – so liegen sie auch bei den anderen. Einkaufsliste und Einstellungen gehen verloren, wenn die Browserdaten gelöscht werden.
 
-## Funktionen (Version 0.22)
+## Funktionen (Version 0.23)
 
 | Bereich | Was du machen kannst |
 |---|---|
@@ -28,6 +28,7 @@ Alle Daten liegen nur auf dem Handy. Filme sowie gegessene und bewertete Rezepte
 | **Filme** | „🍿 Vorschau“: alle Kinostarts eines Monats in Deutschland (Wikidata) mit Poster, direkt „Merken“ oder in „The Unknown“, dazu Links zu Filmpalast am ZKM, Schauburg und Universum City; Eingeklappte Liste „🔮 The Unknown“ für Filme, die noch keiner kennt, die aber cool sein könnten („Merken“ setzt sie auf die Merkliste); neue Filme automatisch mit Wikipedia-Infos; Merkliste mit Titelbildern (von Wikipedia, offline gespeichert), Kategorien & Filter, ausführlichen Infos, „gesehen“-Haken, Bewertung und eigenen Filmen; mehrere auswählen → „Hilf mir zu entscheiden!“ fragt Stimmung, Zeit und Energie ab und lost den Film für heute Abend aus |
 | **Kochen** | Appetitliche Rezeptübersicht: „Lust auf …?“-Rezept des Tages, Themen-Karussells (Schnell, Wohlfühlessen, Proteinbomben, Heißluftfritteuse, Frühstück, Snacks), großes Bildraster mit Kurztexten; gezeichnete Bilder mit Licht & Dampf; „Gegessen“ per ✓ (schon gegessene eingeklappt), danach bewerten; Personenzahl wählbar; Einkaufsliste |
 | **Bewertungen** | Filme und Rezepte mit 1–10 Punkten – jede Person bewertet unter ihrem eigenen Namen; alle Bewertungen mit Namen und Durchschnitt sichtbar, werden mit geteilt |
+| **Verbinden** | Handys einmal per QR-Code koppeln – danach werden Filme, Bewertungen, gegessene Rezepte und „Heute Abend“ automatisch und Ende-zu-Ende-verschlüsselt abgeglichen (über ntfy.sh, ohne Konto) |
 | **Teilen** | Nach jeder Änderung Banner „Jetzt teilen“ → WhatsApp öffnet sich (auf Wunsch direkt im Chat) mit Link; die andere Person tippt ihn an und Mathub übernimmt Filme, Gesehen, Bewertungen, „Heute Abend“ und gegessene Rezepte – ohne Konto |
 | **Design** | 9 Farbschemata (Mint, Kino, Popcorn, Ozean, Lavendel, Neon, Retro, Wald, Tomate) oder eigene Akzentfarbe, Hell/Dunkel/System, Form (rund, extra weich, kantig), Schrift (modern, klassisch, Schreibmaschine, verspielt) |
 | **Erinnerungen** | Push um 7:30 und 20:30 Uhr: Film für heute Abend, sonst ein Spruch |
