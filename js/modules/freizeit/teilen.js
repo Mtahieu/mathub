@@ -110,6 +110,7 @@ export async function shareNow({ full = false } = {}) {
   if (!built) { toast('Nichts Neues zu teilen'); return false; }
   const { msg, url } = built;
   await saveShareConfig({ lastSharedAt: built.at, pending: 0 });
+  showShared();
   location.href = url;
   // Kein WhatsApp? Dann den Teilen-Dialog des Handys anbieten.
   setTimeout(() => {
@@ -184,22 +185,51 @@ async function launch() {
   startBanner();
 }
 
-// ---------- Banner „Jetzt teilen“ ----------
+// ---------- Banner „Jetzt teilen“ / „Schon geteilt“ ----------
 let bannerEl = null;
+let sharedShown = false;   // nach dem Teilen: „Schon geteilt“, bis es weggeklickt wird
 
-async function updateBanner() {
-  const cfg = await shareConfig();
-  document.body.classList.toggle('share-open', !!cfg.pending);
-  if (!cfg.pending) { bannerEl?.classList.remove('show'); return; }
+function bannerBox() {
   if (!bannerEl) {
     bannerEl = h('div', { class: 'share-banner', role: 'status' });
     document.getElementById('overlay-root')?.append(bannerEl);
   }
-  bannerEl.replaceChildren(
+  return bannerEl;
+}
+
+function hideBanner() {
+  sharedShown = false;
+  bannerEl?.classList.remove('show', 'done');
+  document.body.classList.remove('share-open');
+}
+
+/** Nach dem Teilen: Bestätigung, die man selbst wegklickt. */
+function showShared() {
+  sharedShown = true;
+  const el = bannerBox();
+  el.classList.add('done');
+  el.replaceChildren(
+    h('span', { class: 'share-banner-text' }, '✓ Schon geteilt'),
+    h('button', { class: 'btn small', onclick: hideBanner }, 'Schließen'));
+  document.body.classList.add('share-open');
+  requestAnimationFrame(() => el.classList.add('show'));
+}
+
+async function updateBanner() {
+  const cfg = await shareConfig();
+  if (!cfg.pending) {
+    if (!sharedShown) hideBanner();
+    return;
+  }
+  sharedShown = false;
+  const el = bannerBox();
+  el.classList.remove('done');
+  document.body.classList.add('share-open');
+  el.replaceChildren(
     h('span', { class: 'share-banner-text' }, `${cfg.pending} ${cfg.pending === 1 ? 'Änderung' : 'Änderungen'} noch nicht geteilt`),
     h('button', { class: 'btn btn-primary small', onclick: () => shareNow() }, '💬 Jetzt teilen'),
-    h('button', { class: 'icon-btn small', 'aria-label': 'Später', onclick: () => { bannerEl.classList.remove('show'); document.body.classList.remove('share-open'); } }, icon('x', 18)));
-  requestAnimationFrame(() => bannerEl.classList.add('show'));
+    h('button', { class: 'icon-btn small', 'aria-label': 'Später', onclick: hideBanner }, icon('x', 18)));
+  requestAnimationFrame(() => el.classList.add('show'));
 }
 
 let started = false;

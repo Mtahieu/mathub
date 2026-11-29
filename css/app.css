@@ -775,3 +775,5 @@ details.collapse .fgrid { margin-top: 4px; }
 .rating-other { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: calc(10px * var(--rs, 1)); background: var(--surface-2); }
 .rating-name { font-weight: 650; }
 .rating-avg { margin: 0; }
+.share-banner.done { border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); }
+.share-banner.done .share-banner-text { color: var(--accent); }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.1 – 2026-11-29
+
+- Nach „💬 Jetzt teilen“ zeigt das Banner **„✓ Schon geteilt“** und bleibt stehen, bis du es mit „Schließen“ wegklickst. Kommt vorher eine neue Änderung dazu, erscheint wieder „Jetzt teilen“.
+
 ## 0.20.0 – 2026-11-29
 
 - **Bewertungen pro Person, 1–10 Punkte:** Bei Filmen (nach dem Gucken) und Rezepten (nach dem Essen) bewertet jede Person unter ihrem eigenen Namen mit einer farbigen Leiste von 1 bis 10. Darunter stehen die Bewertungen der anderen mit Namen und der Durchschnitt; Listen und Karten zeigen z. B. „8/10“ oder „Ø 7,5/10 (2)“.
