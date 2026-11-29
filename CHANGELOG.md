@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.2 – 2026-11-29
+
+- Der Filmpalast-Knopf in der Kino-Vorschau führt jetzt direkt zur „Demnächst“-Seite des Filmpalasts (filmpalast.net/demnaechst).
+
 ## 0.22.1 – 2026-11-29
 
 - Der Schauburg-Knopf in der Kino-Vorschau führt jetzt direkt zur Vorschau-Seite der Schauburg (schauburg.de/vorschau).

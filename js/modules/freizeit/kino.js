@@ -1,7 +1,7 @@
 // Kino-Vorschau: alle Kinostarts in Deutschland eines Monats (Wikidata, ohne Anmeldung), mit Poster,
 // „Merken“ bzw. „🔮 Unknown“ (Film inkl. Wikipedia-Infos auf die jeweilige Liste) und Link zu den Spielzeiten.
 // Spielzeiten der Karlsruher Kinos gibt es nicht als offene Schnittstelle – daher Knöpfe zu den Programm-/Vorschau-Seiten
-// von Filmpalast am ZKM (CineStar), Schauburg und Universum City (Kinopolis).
+// von Filmpalast am ZKM, Schauburg und Universum City (Kinopolis).
 //
 // Quelle: query.wikidata.org (SPARQL) – Erscheinungsdatum (P577) mit Ort der Veröffentlichung Deutschland (P291 = Q183).
 // Gemerkt in kv 'kino:starts' {<YYYY-MM>: {at, films:[…]}} (1 Tag frisch, offline der letzte Stand).
@@ -16,7 +16,7 @@ import { findPoster } from './filme-poster.js';
 
 const SPARQL = 'https://query.wikidata.org/sparql';
 const KINOS = [
-  { name: 'Filmpalast am ZKM', sub: 'CineStar · Brauerstraße 40', url: 'https://www.cinestar.de/kino-karlsruhe-filmpalast-am-zkm' },
+  { name: 'Filmpalast am ZKM', sub: 'Brauerstraße 40', url: 'https://filmpalast.net/demnaechst/' },
   { name: 'Schauburg', sub: 'Programmkino · Marienstraße 16', url: 'https://www.schauburg.de/vorschau' },
   { name: 'Universum City', sub: 'Kinopolis · Kaiserstraße 152–154', url: 'https://app.kinopolis.de/ka/filmstarts' },
 ];

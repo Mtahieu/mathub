@@ -122,7 +122,7 @@ GitHub Actions (cron, UTC) ──leeres Signal (VAPID)──▶ Push-Dienst ─�
 
 ## Kino-Vorschau
 
-`freizeit/kino.js` (Seite `#/kino`, Knopf „🍿 Vorschau“ auf der Filme-Seite): Kinostarts in Deutschland eines Monats per SPARQL von `query.wikidata.org` (P577 mit Qualifikator P291 = Deutschland, frühester Start je Film), 1 Tag gemerkt in kv `kino:starts`. „Merken“/„🔮“ legt den Film mit `infoFor()` (alle Wikipedia-Infos) auf Merkliste bzw. The Unknown. Spielzeiten haben keine offene Schnittstelle → Links zu den Kinoseiten (`KINOS`): Filmpalast am ZKM (CineStar), Schauburg, Universum City (Kinopolis).
+`freizeit/kino.js` (Seite `#/kino`, Knopf „🍿 Vorschau“ auf der Filme-Seite): Kinostarts in Deutschland eines Monats per SPARQL von `query.wikidata.org` (P577 mit Qualifikator P291 = Deutschland, frühester Start je Film), 1 Tag gemerkt in kv `kino:starts`. „Merken“/„🔮“ legt den Film mit `infoFor()` (alle Wikipedia-Infos) auf Merkliste bzw. The Unknown. Spielzeiten haben keine offene Schnittstelle → Links zu den Kinoseiten (`KINOS`): Filmpalast am ZKM (filmpalast.net/demnaechst), Schauburg (schauburg.de/vorschau), Universum City (Kinopolis).
 
 ## The Unknown
 
