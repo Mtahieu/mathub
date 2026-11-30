@@ -1,6 +1,6 @@
 // Zentrale Liste aller Bereiche und Module.
 // Neues Modul: Datei anlegen → hier importieren → in sw.js (PRECACHE) eintragen → `node tools/check.mjs`.
-// Tabs unten: Home (1), Filme (2), Kochen (3). Einstellungen über das Zahnrad auf Home.
+// Tabs unten: Home (1), Filme (2), Kochen (3), Mehr (4). Einstellungen über das Zahnrad auf Home.
 
 import { registerArea } from '../core/registry.js';
 
@@ -22,3 +22,6 @@ import './freizeit/kino.js';
 
 // Kochen (vegane Rezepte, gegessen & bewertet, Einkaufsliste)
 import './fitness/kochen.js';
+
+// Mehr (Bestenliste & Auswertungen, Wege zu weiteren Seiten)
+import './hub/mehr.js';

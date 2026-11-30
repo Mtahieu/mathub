@@ -198,7 +198,7 @@ const genreText = (f, max = 2) => f.genres.slice(0, max).map((g) => GENRES[g] ||
 
 // ---------- Bausteine ----------
 /** Kachel mit Emoji; das echte Titelbild wird nachgeladen, sobald es da ist. */
-function poster(f, size = 'sm') {
+export function poster(f, size = 'sm') {
   const tile = h('span', { class: `poster poster-${size}`, style: `--hue: ${Number(f.hue) || 0}` }, f.emoji || '🎬');
   findPoster(f).then((r) => {
     if (!r?.url) return;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0 – 2026-11-30
+
+- **Neuer Reiter „Mehr“** unten: Wege zu Bestenliste, Kino-Vorschau, Heute in Karlsruhe, Handys verbinden und Einstellungen; oben „Eure Nummer 1“ bei Filmen und Rezepten.
+- **Bestenliste** für Filme und Rezepte aus euren Bewertungen: Siegertreppchen 🥇🥈🥉 und die Plätze dahinter mit den Punkten jeder Person. Umschaltbar zwischen „Ø Alle“ und der Wertung einer einzelnen Person.
+- **Auswertungen:** Ø je Person, wer großzügiger bewertet, wo ihr am uneinigsten seid, worüber ihr euch einig begeistert seid, Lieblings-Genre bzw. Lieblingsküche, wie viele Filme gesehen und Rezepte ausprobiert sind, was am häufigsten gegessen wurde.
+
 ## 0.28.0 – 2026-11-30
 
 - **Benachrichtigungen bei Neuem vom gekoppelten Handy** (Einstellungen → Benachrichtigungen): z. B. „📌 Anna: Heute Pizza?“, „🎬 Anna: „Whiplash“ auf die Merkliste“, „⭐ Anna: „Linsen-Dal“ – 9/10“, „🛒 Einkaufsliste: …“, „🍿 Heute Abend: …“. Pro Bereich (Pinnwand, Filme, Rezepte, Einkaufsliste) abschaltbar, mit „Testen“-Knopf.
