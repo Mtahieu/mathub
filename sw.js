@@ -2,9 +2,11 @@
 // Bei JEDER Änderung an App-Dateien VERSION erhöhen (tools/bump-version.mjs), sonst sieht das Handy das Update nicht.
 
 import { buildReminder, slotForHour } from './js/core/reminders.js';
-import { kv } from './js/core/db.js';
+import { kv, openDB } from './js/core/db.js';
+import { peekNew } from './js/modules/freizeit/verbindung.js';
+import { notifyLines, notifyConfig, SYNC_TAG } from './js/modules/hub/benachrichtigung.js';
 
-const VERSION = '0.27.1';
+const VERSION = '0.28.0';
 const CACHE = `mathub-${VERSION}`;
 const POSTER_CACHE = 'posters-v1';   // Filmposter von Wikipedia – bleibt über Updates erhalten
 const POSTER_HOST = 'upload.wikimedia.org';
@@ -35,6 +37,7 @@ const PRECACHE = [
   './js/modules/index.js',
   './js/modules/hub/home.js',
   './js/modules/hub/pinnwand.js',
+  './js/modules/hub/benachrichtigung.js',
   './js/modules/hub/home-quotes.js',
   './js/modules/hub/settings.js',
   './js/modules/fitness/food-data.js',
@@ -139,6 +142,19 @@ self.addEventListener('push', (event) => {
       badge: './icons/badge-96.png',
       data: { url: n.url },
     });
+  })());
+});
+
+// Mathub geschlossen: Android weckt den Service Worker ab und zu (Periodic Background Sync) –
+// dann bei ntfy nach Neuem vom gekoppelten Handy schauen und es melden (Übernahme erst beim Öffnen).
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag !== SYNC_TAG) return;
+  event.waitUntil((async () => {
+    try {
+      await openDB();
+      if (!(await notifyConfig()).on) return;
+      await notifyLines(await peekNew(), self.registration);
+    } catch { /* offline o. Ä. – beim nächsten Mal */ }
   })());
 });
 

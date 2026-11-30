@@ -18,9 +18,11 @@ import { h, icon, card, pageHeader, toast, confirmDialog } from '../../core/ui.j
 import { buildPayload, importPayload, summarize, appUrl } from './teilen.js';
 import { me, SHARED_KV, EXTRA_SYNC_KINDS } from './filme-store.js';
 import { qrSvg } from './qr.js';
+import { describe, notifyLines } from '../hub/benachrichtigung.js';
 
 const NTFY = 'https://ntfy.sh';
 const POLL_MS = 15 * 1000;
+const POLL_HIDDEN_MS = 30 * 1000;      // im Hintergrund seltener – solange der Browser Mathub laufen lässt
 const CHUNK = 3600;                     // ntfy: Nachricht max. 4 KB
 const RESYNC_MS = 11 * 3600 * 1000;     // länger weg → kompletten Stand schicken
 
@@ -91,37 +93,63 @@ async function send(obj) {
 
 const partial = new Map();   // id → {parts:[], n}
 
+async function fetchMessages(topic, since) {
+  const res = await fetch(`${NTFY}/${topic}/json?poll=1&since=${encodeURIComponent(since)}`);
+  if (!res.ok) throw new Error(`ntfy ${res.status}`);
+  return (await res.text()).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((m) => m?.event === 'message');
+}
+
+/** Teile zusammensetzen und entschlüsseln; liefert fertige Nachrichten (null, solange Teile fehlen). */
+async function assemble(m, key, store) {
+  const [tag, id, i, n, chunk] = String(m.message || '').split('|');
+  if (tag !== 'm1' || !chunk) return null;
+  const p = store.get(id) || { parts: [], n: Number(n) };
+  p.parts[Number(i)] = chunk; store.set(id, p);
+  if (p.parts.filter(Boolean).length < p.n) return null;
+  store.delete(id);
+  try { return await open(p.parts.join(''), key); } catch { return null; }   // fremd/defekt → ignorieren
+}
+
+/** Fürs Melden: Neues seit der letzten Meldung nur ansehen, nicht übernehmen (Service Worker, App geschlossen). */
+export async function peekNew() {
+  const c = await connection();
+  if (!c?.secret) return [];
+  const { topic, key } = await keys(c.secret);
+  const since = (await kv.get('notify:lastId', null)) || c.lastId || '12h';
+  const list = await fetchMessages(topic, since);
+  const store = new Map(); const lines = [];
+  for (const m of list) {
+    const msg = await assemble(m, key, store);
+    if (msg && msg.device !== c.deviceId && msg.payload) lines.push(...await describe(msg.payload, msg.name));
+  }
+  if (list.length) await kv.set('notify:lastId', list[list.length - 1].id);
+  return lines;
+}
+
 async function poll() {
   const c = await connection();
   if (!c?.secret) return 0;
   const { topic, key } = await keys(c.secret);
-  const since = c.lastId || '12h';
-  const res = await fetch(`${NTFY}/${topic}/json?poll=1&since=${encodeURIComponent(since)}`);
-  if (!res.ok) throw new Error(`ntfy ${res.status}`);
-  const lines = (await res.text()).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((m) => m?.event === 'message');
+  const lines = await fetchMessages(topic, c.lastId || '12h');
   let changed = 0; let lastId = c.lastId; const from = new Set();
-  let wantsFull = false;
+  let wantsFull = false; const news = [];
   for (const m of lines) {
     lastId = m.id;
-    const [tag, id, i, n, chunk] = String(m.message || '').split('|');
-    if (tag !== 'm1' || !chunk) continue;
-    const p = partial.get(id) || { parts: [], n: Number(n) };
-    p.parts[Number(i)] = chunk; partial.set(id, p);
-    if (p.parts.filter(Boolean).length < p.n) continue;
-    partial.delete(id);
-    let msg;
-    try { msg = await open(p.parts.join(''), key); } catch { continue; }   // fremd/defekt → ignorieren
-    if (msg.device === c.deviceId) continue;
+    const msg = await assemble(m, key, partial);
+    if (!msg || msg.device === c.deviceId) continue;
     const partners = { ...((await connection())?.partners || {}) };
     if (msg.name) partners[msg.device] = msg.name;
     await saveConnection({ partners });
     if (msg.type === 'hallo') wantsFull = true;
     if (msg.payload) {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') news.push(...await describe(msg.payload, msg.name).catch(() => []));
       const r = await importPayload(msg.payload);
       if (r.changed) { changed += r.changed; from.add(msg.name || 'jemandem'); }
     }
   }
   await saveConnection({ lastId, lastPollAt: Date.now(), lastError: null });
+  if (lastId) await kv.set('notify:lastId', lastId);    // Gesehenes nicht noch einmal aus dem Hintergrund melden
+  if (news.length) await notifyLines(news).catch(() => {});
   if (wantsFull) await sendState({ full: true });
   if (changed) toast(`Neu von ${[...from].join(', ')}: ${changed} ${changed === 1 ? 'Änderung' : 'Änderungen'}`, { duration: 3500 });
   return changed;
@@ -163,6 +191,8 @@ function start() {
   started = true;
   const tick = () => { if (document.visibilityState === 'visible') syncNow(); };
   setInterval(tick, POLL_MS);
+  // Im Hintergrund weiter nachsehen (für Benachrichtigungen), solange der Browser Mathub laufen lässt
+  setInterval(() => { if (document.visibilityState !== 'visible') syncNow(); }, POLL_HIDDEN_MS);
   document.addEventListener('visibilitychange', tick);
   addEventListener('online', tick);
   on('data:changed', async (e) => {

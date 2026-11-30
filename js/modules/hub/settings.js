@@ -10,6 +10,8 @@ import {
 import { checkForUpdate } from '../../core/update.js';
 import { pushSupported, pushState, enablePush, disablePush, testNotification, REPO_SECRET_URL, WORKFLOW_URL } from '../../core/push.js';
 import { APP_VERSION } from '../../version.js';
+import { CATEGORIES, notifyConfig, setNotifyConfig, enableNotifications, disableNotifications, registerBackground } from './benachrichtigung.js';
+import { isPaired } from '../freizeit/verbindung.js';
 import { PRESETS, SHAPES, FONTS, DEFAULT_DESIGN, designVars } from '../../core/theme.js';
 import { renameRatings } from '../fitness/ratings.js';
 import { keyFromTs, formatDate } from '../../core/dates.js';
@@ -81,6 +83,9 @@ async function render(el, ctx) {
       },
     }, 'Speichern')));
 
+  // ----- Benachrichtigungen -----
+  el.append(await notifyCard(ctx));
+
   // ----- Erinnerungen -----
   el.append(await reminderCard(ctx));
 
@@ -116,6 +121,55 @@ async function render(el, ctx) {
 
   const anchor = ctx.query.s;
   if (anchor) setTimeout(() => el.querySelector('.anchor-' + anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+}
+
+// ---------- Benachrichtigungen (Neues vom gekoppelten Handy) ----------
+const BG_TEXT = {
+  aktiv: 'Auch wenn Mathub geschlossen ist, schaut Android ab und zu nach (meist alle paar Stunden – das entscheidet Chrome).',
+  'nicht-installiert': 'Ist Mathub geschlossen, kommt erst beim nächsten Öffnen etwas. Tipp: Mathub über Chrome → „Zum Startbildschirm hinzufügen/Installieren“ als App installieren – dann prüft Android auch im Hintergrund.',
+  'nicht-unterstuetzt': 'Ist Mathub ganz geschlossen, kann dieser Browser nicht im Hintergrund nachsehen – die Meldung kommt beim nächsten Öffnen.',
+};
+
+async function notifyCard(ctx) {
+  const c = card('Benachrichtigungen', { iconName: 'bell', cls: 'anchor-benachrichtigung' });
+  const cfg = await notifyConfig();
+  const allowed = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  const on = cfg.on && allowed;
+  c.append(h('p', { class: 'muted small' }, 'Meldet Neues vom gekoppelten Handy – z. B. „📌 Anna: Heute Pizza?“ oder „🎬 Anna: „Whiplash“ auf die Merkliste“. Läuft über denselben verschlüsselten Abgleich, ohne Zusatz-App. Solange Mathub offen ist, siehst du stattdessen einen kurzen Hinweis in der App.'));
+  if (!(await isPaired())) c.append(h('div', { class: 'banner small' }, icon('info'), h('span', null, 'Erst Handys koppeln: Filme → Teilen-Symbol → „Verbinden“.')));
+  if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+    c.append(h('div', { class: 'banner warn small' }, icon('info'), h('span', null, 'Benachrichtigungen sind für Mathub blockiert. Erlauben: Chrome → ⋮ → Einstellungen → Website-Einstellungen → Benachrichtigungen.')));
+    return c;
+  }
+  if (!on) {
+    c.append(h('button', {
+      class: 'btn btn-primary',
+      onclick: async () => {
+        try {
+          const r = await enableNotifications();
+          toast(r.background === 'aktiv' ? 'Benachrichtigungen an – auch im Hintergrund' : 'Benachrichtigungen an');
+        } catch (err) { toast(err.message || 'Nicht möglich'); }
+        ctx.refresh();
+      },
+    }, icon('bell', 18), ' Benachrichtigungen einschalten'));
+    return c;
+  }
+  const bg = await registerBackground();
+  c.append(h('p', { class: 'small' }, '✓ Eingeschaltet. ', h('span', { class: 'muted' }, BG_TEXT[bg])));
+  c.append(h('div', { class: 'chips' }, CATEGORIES.map(([k, label]) => h('button', {
+    type: 'button', class: 'chip' + (cfg.aus?.[k] ? '' : ' active'), 'aria-pressed': String(!cfg.aus?.[k]),
+    onclick: async () => { await setNotifyConfig({ aus: { ...cfg.aus, [k]: !cfg.aus?.[k] } }); ctx.refresh(); },
+  }, label))));
+  c.append(h('div', { class: 'btn-row' },
+    h('button', {
+      class: 'btn small',
+      onclick: async () => {
+        const reg = await navigator.serviceWorker?.ready;
+        await reg?.showNotification('Mathub', { body: '📌 So sieht eine Benachrichtigung aus.', tag: 'mathub-test', icon: './icons/icon-192.png', badge: './icons/badge-96.png', data: { url: './#/heute' } });
+      },
+    }, 'Testen'),
+    h('button', { class: 'btn small', onclick: async () => { await disableNotifications(); toast('Benachrichtigungen aus'); ctx.refresh(); } }, 'Ausschalten')));
+  return c;
 }
 
 // ---------- Erinnerungen ----------

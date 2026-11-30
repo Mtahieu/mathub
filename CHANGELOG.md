@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.0 – 2026-11-30
+
+- **Benachrichtigungen bei Neuem vom gekoppelten Handy** (Einstellungen → Benachrichtigungen): z. B. „📌 Anna: Heute Pizza?“, „🎬 Anna: „Whiplash“ auf die Merkliste“, „⭐ Anna: „Linsen-Dal“ – 9/10“, „🛒 Einkaufsliste: …“, „🍿 Heute Abend: …“. Pro Bereich (Pinnwand, Filme, Rezepte, Einkaufsliste) abschaltbar, mit „Testen“-Knopf.
+- Ohne Zusatz-App und ohne Server, über denselben verschlüsselten ntfy-Abgleich: Läuft Mathub im Hintergrund, kommt die Meldung nach spätestens ~30 Sekunden. Ist Mathub ganz geschlossen, schaut Android bei installierter App ab und zu nach (wie oft, entscheidet Chrome – meist alle paar Stunden). Ist Mathub offen, gibt es wie bisher nur den kurzen Hinweis in der App.
+
 ## 0.27.1 – 2026-11-29
 
 - **Pinnwand: eine Nachricht pro Person.** Eine neue Nachricht ersetzt deine bisherige (Knopf „Ersetzen“) – auch auf dem gekoppelten Handy. Ältere Mehrfach-Nachrichten werden beim nächsten Posten aufgeräumt; bis dahin zeigt die Pinnwand je Person nur die neueste.
