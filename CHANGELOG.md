@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0 – 2026-11-30
+
+- **Neues App-Icon:** eine Popcorn-Tüte 🍿 auf dunklem Lila mit warmem Kinolicht – auch als passende runde/eckige Variante für Android und als kleines Symbol in der Statusleiste bei Benachrichtigungen. Bei der installierten App tauscht Android das Icon nach einiger Zeit von selbst aus (Chrome prüft das regelmäßig, kann bis zu einem Tag dauern).
+
 ## 0.29.0 – 2026-11-30
 
 - **Neuer Reiter „Mehr“** unten: Wege zu Bestenliste, Kino-Vorschau, Heute in Karlsruhe, Handys verbinden und Einstellungen; oben „Eure Nummer 1“ bei Filmen und Rezepten.

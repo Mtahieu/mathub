@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Mathub-App-Icon: Popcorn-Tüte. Quelle für icon-192/512, maskable und badge (siehe docs/ARCHITEKTUR.md). -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#3a1f4d"/>
+      <stop offset="1" stop-color="#140c1f"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="40%" r="45%">
+      <stop offset="0" stop-color="#ffcf5a" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#ffcf5a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="corn" cx="38%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#fffdf5"/>
+      <stop offset=".65" stop-color="#fbeec9"/>
+      <stop offset="1" stop-color="#e9c97e"/>
+    </radialGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b8152b"/><stop offset=".5" stop-color="#ef2b3f"/><stop offset="1" stop-color="#b8152b"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e4ddd2"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#e4ddd2"/>
+    </linearGradient>
+    <clipPath id="cup"><path d="M150 236 L362 236 L332 440 L180 440 Z"/></clipPath>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="220" r="210" fill="url(#glow)"/>
+  <g filter="url(#sh)">
+    <!-- Popcorn -->
+    <g fill="url(#corn)" stroke="#e2bd6a" stroke-width="3">
+      <circle cx="176" cy="226" r="40"/><circle cx="336" cy="226" r="40"/>
+      <circle cx="214" cy="180" r="44"/><circle cx="298" cy="178" r="44"/>
+      <circle cx="256" cy="140" r="46"/><circle cx="256" cy="214" r="46"/>
+      <circle cx="194" cy="124" r="32"/><circle cx="320" cy="126" r="33"/>
+      <circle cx="160" cy="176" r="30"/><circle cx="354" cy="176" r="30"/>
+      <circle cx="226" cy="96" r="30"/><circle cx="290" cy="98" r="28"/>
+    </g>
+    <!-- Butter-Glanz -->
+    <g fill="#ffd45e" opacity=".55">
+      <circle cx="240" cy="200" r="12"/><circle cx="312" cy="170" r="9"/><circle cx="200" cy="168" r="8"/><circle cx="268" cy="126" r="9"/><circle cx="340" cy="228" r="7"/>
+    </g>
+    <g fill="#ffffff" opacity=".85">
+      <circle cx="244" cy="124" r="8"/><circle cx="202" cy="166" r="6"/><circle cx="286" cy="164" r="7"/><circle cx="164" cy="212" r="6"/><circle cx="324" cy="212" r="6"/>
+    </g>
+    <!-- Tüte mit Streifen -->
+    <g clip-path="url(#cup)">
+      <rect x="140" y="230" width="232" height="220" fill="url(#white)"/>
+      <path d="M150 230 L186 230 L196 450 L170 450 Z" fill="url(#red)"/>
+      <path d="M220 230 L250 230 L248 450 L222 450 Z" fill="url(#red)"/>
+      <path d="M292 230 L326 230 L314 450 L288 450 Z" fill="url(#red)"/>
+      <rect x="140" y="228" width="232" height="30" fill="#000" opacity=".12"/>
+    </g>
+    <path d="M142 226 Q256 244 370 226 L366 246 Q256 262 146 246 Z" fill="#fff4dd"/>
+    <path d="M142 226 Q256 244 370 226 L366 246 Q256 262 146 246 Z" fill="none" stroke="#c9a46a" stroke-width="2"/>
+  </g>
+</svg>

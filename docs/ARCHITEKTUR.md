@@ -193,3 +193,6 @@ Poster sind urheberrechtlich geschützt und liegen deshalb **nicht im Repo**. Da
 - **Kalender/Termine:** neues Modul mit `summarizeDay` (Monatsübersicht) und `reminderNote` (Morgen-Erinnerung). Die Hooks `loadData()` und `launch()` sind dafür schon vorhanden.
 - **Erinnerungen:** Notification API (nur bei geöffneter/installierter App zuverlässig).
 - **Weitere Bereiche:** eigener Ordner `js/modules/<bereich>/`, eigener `registerArea`.
+
+## App-Icon
+Quelle ist `icons/icon.svg` (Popcorn-Tüte). Daraus entstehen `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (Inhalt auf 80 % verkleinert, damit runde/eckige Masken nichts abschneiden) und `badge-96.png` (weiße Silhouette für die Statusleiste). Neu erzeugen: SVG im Browser rendern (z. B. Headless-Chrome), PNGs auf 256 Farben reduzieren. Android übernimmt ein neues Icon bei installierter App nach einiger Zeit von selbst (Chrome prüft das Manifest regelmäßig).
