@@ -6,7 +6,7 @@ import { kv, openDB } from './js/core/db.js';
 import { peekNew } from './js/modules/freizeit/verbindung.js';
 import { notifyLines, notifyConfig, SYNC_TAG } from './js/modules/hub/benachrichtigung.js';
 
-const VERSION = '0.30.0';
+const VERSION = '0.30.1';
 const CACHE = `mathub-${VERSION}`;
 const POSTER_CACHE = 'posters-v1';   // Filmposter von Wikipedia – bleibt über Updates erhalten
 const POSTER_HOST = 'upload.wikimedia.org';

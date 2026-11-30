@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.1 – 2026-11-30
+
+- **App-Icon:** Vor der Popcorn-Tüte steht jetzt ein kleines Pärchen von hinten und hält Händchen – mit warmem Lichtsaum vom Popcorn. (Das Symbol in der Statusleiste bleibt die schlichte Popcorn-Tüte.)
+
 ## 0.30.0 – 2026-11-30
 
 - **Neues App-Icon:** eine Popcorn-Tüte 🍿 auf dunklem Lila mit warmem Kinolicht – auch als passende runde/eckige Variante für Android und als kleines Symbol in der Statusleiste bei Benachrichtigungen. Bei der installierten App tauscht Android das Icon nach einiger Zeit von selbst aus (Chrome prüft das regelmäßig, kann bis zu einem Tag dauern).
