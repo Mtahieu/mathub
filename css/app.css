@@ -878,3 +878,23 @@ details.collapse.unknown[open] > summary { margin-bottom: 0; }
 .best-stats > div { align-items: flex-start; gap: 12px; }
 .best-stats > div > span:last-child { text-align: right; }
 .best-stats > div > span:first-child { white-space: nowrap; }
+
+/* Noch nicht bewertet – zum Bewerten animieren (0.31) */
+@keyframes rate-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, #f5c542 55%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
+@keyframes rate-wiggle { 0%, 86%, 100% { transform: rotate(0); } 90% { transform: rotate(-14deg) scale(1.15); } 95% { transform: rotate(12deg) scale(1.15); } }
+.rate-me { flex: none; padding: 5px 10px; border-radius: 999px; background: #f5c542; color: #3a2a00; font-size: .78rem; font-weight: 700; white-space: nowrap; animation: rate-pulse 2.2s ease-in-out infinite; }
+.film-done.needs-rating { background: color-mix(in srgb, #f5c542 9%, transparent); border-radius: 12px; }
+.rate-count { margin-left: auto; padding: 3px 9px; border-radius: 999px; background: #f5c542; color: #3a2a00; font-size: .78rem; font-weight: 700; animation: rate-pulse 2.2s ease-in-out infinite; }
+.rate-banner { border-color: color-mix(in srgb, #f5c542 60%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, #f5c542 16%, var(--surface)), var(--surface)); text-decoration: none; color: inherit; }
+.rate-todo-star { font-size: 1.6rem; display: inline-block; animation: rate-wiggle 3s ease-in-out infinite; }
+.rate-todo { border-color: color-mix(in srgb, #f5c542 60%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, #f5c542 14%, var(--surface)), var(--surface)); }
+.rate-todo-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.rate-todo-list { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; }
+.rate-todo-item { flex: none; width: 104px; display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; scroll-snap-align: start; }
+.rate-todo-item > :first-child { width: 104px; height: 104px; object-fit: cover; border-radius: 12px; }
+.rate-todo-title { font-size: .82rem; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rate-todo-btn { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: #f5c542; color: #3a2a00; font-size: .75rem; font-weight: 700; animation: rate-pulse 2.2s ease-in-out infinite; }
+.rate-missing { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; border: 1px dashed color-mix(in srgb, #f5c542 70%, var(--border)); font-size: .72rem; }
+.rate-missing.me { background: #f5c542; color: #3a2a00; border-style: solid; font-weight: 700; }
+.best-note { margin: 4px 4px 16px; }
+@media (prefers-reduced-motion: reduce) { .rate-me, .rate-count, .rate-todo-btn, .rate-todo-star { animation: none; } }

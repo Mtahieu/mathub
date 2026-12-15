@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0 – 2026-12-15
+
+- **24 neue vegane Rezepte** (jetzt 61): Dinkel-Bananen-Pancakes, Bratapfel-Porridge, Frühstücks-Burrito, Knusper-Granola, Rotes Thai-Curry mit Ananas, Polenta mit Pilzragout, Pasta Puttanesca, Berglinsen-Rote-Bete-Salat, Pad Thai, Kartoffel-Lauch-Suppe, Cashew-Blumenkohl-Curry, Ofen-Gnocchi, Bibimbap, Linsen-Tacos, Minestrone, Linsen-Shepherd’s-Pie, Erdnuss-Süßkartoffel-Eintopf, Tofu-Nuggets aus der Heißluftfritteuse, Chana Saag, Quinoa-Mango-Salat, Schoko-Nicecream, Rote-Bete-Hummus, Tamari-Mandeln, Kokos-Ananas-Bowl. Neue Zutaten u. a. Tomatenmark, Berglinsen, Rote Bete, Ananas, Lauch, Polenta, Cashews, Pak Choi.
+- **Bestenliste:** Auswertungen stehen jetzt oben, danach Treppchen und Liste.
+- **Faireres Scoring:** Bei „Ø Alle“ rückt ein Eintrag, den erst eine Person bewertet hat, ein Stück zur Mitte – eine einzelne 10 schlägt nicht mehr automatisch einen Film, den alle mit 9 lieben. Gleichstand teilt sich den Platz (4, 4, 6 …). Plaketten zeigen den echten Ø (9,5 statt gerundet 10/10). „Großzügiger“ vergleicht nur gemeinsam Bewertetes. Gelöschte Bewertungen leben nicht mehr über alte Datensätze wieder auf.
+- **Zum Bewerten animieren:** Gesehene Filme ohne deine Wertung leuchten in „Schon gesehen“ mit pulsierendem „⭐ Bewerten“, dazu ein Hinweis-Banner auf der Filmseite und im Mehr-Reiter. In der Bestenliste zeigt eine Karte alles, was noch auf deine Punkte wartet (Filme und Rezepte), und in der Liste steht „Du fehlst noch“ bzw. „Anna fehlt“. Antippen öffnet den Film bzw. das Rezept direkt.
+
 ## 0.30.1 – 2026-11-30
 
 - **App-Icon:** Vor der Popcorn-Tüte steht jetzt ein kleines Pärchen von hinten und hält Händchen – mit warmem Lichtsaum vom Popcorn. (Das Symbol in der Statusleiste bleibt die schlichte Popcorn-Tüte.)

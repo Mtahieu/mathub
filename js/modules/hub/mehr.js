@@ -29,9 +29,18 @@ async function renderMehr(el) {
   if (films.length || recipes.length) {
     el.append(h('a', { class: 'card mehr-teaser', href: '#/bestenliste' },
       h('div', { class: 'mehr-teaser-head' }, icon('trophy', 22), h('strong', null, 'Eure Nummer 1')),
-      films[0] ? h('div', { class: 'mehr-teaser-row' }, h('span', { class: 'muted small' }, 'Film'), h('span', null, films[0].title), scoreBadge(Math.round(films[0].avg))) : null,
-      recipes[0] ? h('div', { class: 'mehr-teaser-row' }, h('span', { class: 'muted small' }, 'Rezept'), h('span', null, recipes[0].title), scoreBadge(Math.round(recipes[0].avg))) : null,
+      films[0] ? h('div', { class: 'mehr-teaser-row' }, h('span', { class: 'muted small' }, 'Film'), h('span', null, films[0].title), scoreBadge(films[0].avg, films[0])) : null,
+      recipes[0] ? h('div', { class: 'mehr-teaser-row' }, h('span', { class: 'muted small' }, 'Rezept'), h('span', null, recipes[0].title), scoreBadge(recipes[0].avg, recipes[0])) : null,
       h('span', { class: 'link small' }, 'Ganze Bestenliste ›')));
+  }
+  const mine = userKey(me());
+  const todo = [...await toRate('filme', films, mine), ...await toRate('rezepte', recipes, mine)];
+  if (todo.length) {
+    el.append(h('a', { class: 'banner rate-banner', href: '#/bestenliste' + (todo[0].film ? '' : '?was=rezepte') },
+      h('span', { class: 'rate-todo-star' }, '⭐'),
+      h('div', { style: { flex: 1 } }, h('strong', null, todo.length === 1 ? `„${todo[0].title}“ wartet auf deine Wertung` : `${todo.length} Wertungen von dir fehlen noch`),
+        h('div', { class: 'small muted' }, 'Gesehen oder gegessen, aber noch ohne deine Punkte.')),
+      icon('chevR', 18)));
   }
   el.append(card(null, {}, h('div', { class: 'list' }, LINKS.map(([href, ic, title, sub]) => h('a', { class: 'list-item', href },
     h('span', { class: 'mehr-ic' }, icon(ic, 20)),
@@ -46,16 +55,48 @@ async function rankings() {
     .map(({ f, s }) => ({ id: f.id, title: f.title, film: f, ...s }));
   const recipes = RECIPES.map((r) => ({ r, s: ratings.get('rezept:' + r.id) })).filter((x) => x.s?.count)
     .map(({ r, s }) => ({ id: r.id, title: r.name, recipe: r, ...s }));
-  const byAvg = (a, b) => b.avg - a.avg || b.count - a.count || a.title.localeCompare(b.title, 'de');
-  return { films: films.sort(byAvg), recipes: recipes.sort(byAvg) };
+  return { films: fairSort(films), recipes: fairSort(recipes) };
 }
 
-/** Personen, die in dieser Liste bewertet haben: [{user, name}] */
+/** Sortiert nach rankValue (siehe dort) – dieselbe Reihenfolge wie die Bestenliste „Ø Alle“. */
+function fairSort(list) {
+  const scores = list.flatMap((x) => x.list.map((r) => r.score));
+  const mean = scores.reduce((a, v) => a + v, 0) / (scores.length || 1);
+  const raters = new Set(list.flatMap((x) => x.list.map((r) => r.user))).size;
+  for (const x of list) x.rank = rankValue(x, mean, raters);
+  return list.sort((a, b) => b.rank - a.rank || b.count - a.count || a.title.localeCompare(b.title, 'de'));
+}
+
+/** Personen, die in dieser Liste bewertet haben (plus ich selbst, sobald ein Name gesetzt ist): [{user, name}] */
 function people(list) {
   const m = new Map();
+  const mine = userKey(me());
+  if (mine) m.set(mine, me().trim());
   for (const x of list) for (const r of x.list) if (!m.has(r.user)) m.set(r.user, r.name);
   return [...m].map(([user, name]) => ({ user, name }));
 }
+
+/**
+ * Sortierwert für „Ø Alle“: Durchschnitt, leicht zum Gesamt-Ø gezogen, solange nur wenige bewertet haben
+ * (Bayes-Mittel mit Gewicht 1). So landet eine einzelne 10 nicht automatisch vor einem Film, den alle mit 9 lieben.
+ * Angezeigt wird weiterhin der echte Ø.
+ */
+export function rankValue(x, mean, people = 2) {
+  const weight = Math.max(0, people - x.count) > 0 ? 1 : 0;
+  return (x.avg * x.count + mean * weight) / (x.count + weight);
+}
+
+/** Platzierungen mit Gleichstand (1, 2, 2, 4 …) – gleich gute Einträge teilen sich den Platz. */
+export function places(list, key) {
+  let place = 0;
+  return list.map((x, i) => {
+    if (i === 0 || Math.abs(key(x) - key(list[i - 1])) > 1e-9) place = i + 1;
+    return place;
+  });
+}
+
+/** Wer fehlt noch bei diesem Eintrag? */
+const missing = (x, persons) => persons.filter((p) => !x.list.some((r) => r.user === p.user));
 
 // ---------- Bestenliste ----------
 async function renderBest(el, ctx) {
@@ -67,6 +108,9 @@ async function renderBest(el, ctx) {
 
   const all = (await rankings())[what === 'filme' ? 'films' : 'recipes'];
   const persons = people(all);
+  const mine = userKey(me());
+  const todo = await toRate(what, all, mine);
+  if (todo.length) el.append(todoCard(what, todo));
   if (!all.length) {
     el.append(card(null, {}, emptyState(what === 'filme' ? 'Noch keine Filme bewertet. Nach dem Schauen im Film „Gesehen“ tippen und bewerten.' : 'Noch keine Rezepte bewertet. Nach dem Essen im Rezept bewerten.',
       h('a', { class: 'btn btn-primary', href: what === 'filme' ? '#/filme' : '#/kochen' }, what === 'filme' ? 'Zu den Filmen' : 'Zu den Rezepten'))));
@@ -80,22 +124,32 @@ async function renderBest(el, ctx) {
         onclick: () => ctx.navigate('/bestenliste', { was: what === 'filme' ? undefined : what, wer: p.user || undefined }, { replace: true }),
       }, p.user && p.user === userKey(me()) ? `${p.name} (ich)` : p.name))));
   }
+  // Auswertungen zuerst – danach Treppchen und Liste
+  el.append(await statsCard(what, all, persons));
+
+  const raters = new Set(all.flatMap((x) => x.list.map((r) => r.user))).size;
   const scored = all.map((x) => {
     const own = who ? x.list.find((r) => r.user === who) : null;
-    return { ...x, val: who ? own?.score ?? null : x.avg };
-  }).filter((x) => x.val != null).sort((a, b) => b.val - a.val || b.count - a.count || a.title.localeCompare(b.title, 'de'));
+    const val = who ? own?.score ?? null : x.avg;
+    return { ...x, val, rank: who ? val : x.rank };   // x.rank: fairer Ø aus rankings()
+  }).filter((x) => x.val != null).sort((a, b) => b.rank - a.rank || b.count - a.count || a.title.localeCompare(b.title, 'de'));
+  if (!scored.length) {
+    el.append(card(null, {}, emptyState(`${persons.find((p) => p.user === who)?.name || 'Diese Person'} hat hier noch nichts bewertet.`)));
+    return;
+  }
+  const place = places(scored, (x) => x.rank);
 
   const pic = (x, size) => (x.film ? poster(x.film, size === 'lg' ? 'md' : 'sm') : recipeImage(x.recipe, { size: size === 'lg' ? 'sm' : 'xs' }));
-  const href = (x) => (x.film ? '#/filme' : '#/kochen');
+  const href = (x) => (x.film ? `#/filme?film=${encodeURIComponent(x.id)}` : `#/kochen?r=${encodeURIComponent(x.id)}`);
   const valText = (x) => (who || x.count === 1 ? `${Math.round(x.val)}/10` : `Ø ${fmt1(x.val)}`);
 
   // Siegertreppchen
   const podium = scored.slice(0, 3);
   const order = podium.length === 3 ? [podium[1], podium[0], podium[2]] : podium;
   el.append(h('div', { class: 'podium' }, order.map((x) => {
-    const place = scored.indexOf(x) + 1;
-    return h('a', { class: `podium-step p${place}`, href: href(x) },
-      h('div', { class: 'podium-pic' }, pic(x, 'lg'), h('span', { class: 'podium-medal' }, ['🥇', '🥈', '🥉'][place - 1])),
+    const i = scored.indexOf(x);
+    return h('a', { class: `podium-step p${i + 1}`, href: href(x) },
+      h('div', { class: 'podium-pic' }, pic(x, 'lg'), h('span', { class: 'podium-medal' }, ['🥇', '🥈', '🥉'][place[i] - 1])),
       h('div', { class: 'podium-title' }, x.title),
       h('div', { class: 'podium-score' }, valText(x)));
   })));
@@ -103,13 +157,47 @@ async function renderBest(el, ctx) {
   const rest = scored.slice(3);
   if (rest.length) {
     el.append(card(null, {}, h('ol', { class: 'list best-list', start: 4 }, rest.map((x, i) => h('li', null, h('a', { class: 'list-item', href: href(x) },
-      h('span', { class: 'best-rank' }, String(i + 4)),
+      h('span', { class: 'best-rank' }, String(place[i + 3])),
       pic(x, 'sm'),
       h('span', { class: 'list-main' }, h('span', { class: 'list-title' }, x.title),
-        h('span', { class: 'list-sub' }, x.list.map((r) => `${r.name} ${r.score}`).join(' · '))),
-      scoreBadge(Math.round(x.val))))))));
+        h('span', { class: 'list-sub' }, x.list.map((r) => `${r.name} ${r.score}`).join(' · '),
+          missing(x, persons).map((p) => h('span', { class: 'rate-missing' + (p.user === mine ? ' me' : '') }, p.user === mine ? 'Du fehlst noch' : `${p.name} fehlt`)))),
+      scoreBadge(x.val, who ? {} : x)))))));
   }
-  el.append(await statsCard(what, all, persons));
+  if (!who && persons.length > 1 && scored.some((x) => x.count < raters)) {
+    el.append(h('p', { class: 'small muted best-note' }, 'Reihenfolge: Ø aller Wertungen – wer erst von einer Person bewertet ist, rückt ein Stück zur Mitte, bis alle bewertet haben.'));
+  }
+}
+
+/** Was sollte ich noch bewerten? Filme: gesehen, aber ohne meine Wertung · Rezepte: gegessen oder von anderen bewertet. */
+async function toRate(what, all, mine) {
+  if (!mine) return [];
+  const rated = (id) => all.find((x) => x.id === id)?.list.some((r) => r.user === mine);
+  if (what === 'filme') {
+    return (await allFilms()).filter((f) => f.watched && !rated(f.id))
+      .sort((a, b) => String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')))
+      .map((f) => ({ id: f.id, title: f.title, film: f, others: all.find((x) => x.id === f.id)?.list || [] }));
+  }
+  const eaten = await eatenIndex();
+  const ids = new Set([...eaten.byRecipe.keys(), ...all.map((x) => x.id)]);
+  return [...ids].filter((id) => !rated(id)).map((id) => recipeById(id)).filter((r) => r && RECIPES.includes(r))
+    .map((r) => ({ id: r.id, title: r.name, recipe: r, others: all.find((x) => x.id === r.id)?.list || [] }));
+}
+
+function todoCard(what, todo) {
+  const film = what === 'filme';
+  const n = todo.length;
+  return h('div', { class: 'card rate-todo' },
+    h('div', { class: 'rate-todo-head' }, h('span', { class: 'rate-todo-star' }, '⭐'),
+      h('div', null, h('strong', null, film ? (n === 1 ? '1 Film wartet auf deine Wertung' : `${n} Filme warten auf deine Wertung`) : (n === 1 ? '1 Rezept wartet auf deine Wertung' : `${n} Rezepte warten auf deine Wertung`)),
+        h('div', { class: 'small muted' }, 'Erst mit allen Wertungen stimmt die Bestenliste.'))),
+    h('div', { class: 'rate-todo-list' }, todo.slice(0, 8).map((x) => h('a', {
+      class: 'rate-todo-item', href: film ? `#/filme?film=${encodeURIComponent(x.id)}` : `#/kochen?r=${encodeURIComponent(x.id)}`,
+    }, film ? poster(x.film, 'sm') : recipeImage(x.recipe, { size: 'xs' }),
+      h('span', { class: 'rate-todo-title' }, x.title),
+      x.others.length ? h('span', { class: 'small muted' }, x.others.map((r) => `${r.name}: ${r.score}`).join(' · ')) : null,
+      h('span', { class: 'rate-todo-btn' }, 'Bewerten')))),
+    n > 8 ? h('p', { class: 'small muted' }, `… und ${n - 8} weitere`) : null);
 }
 
 // ---------- Auswertungen ----------
@@ -124,14 +212,20 @@ async function statsCard(what, all, persons) {
   }).filter((p) => p.n);
   for (const p of per) row(`Ø von ${p.name}`, `${fmt1(p.avg)} (${p.n} ${p.n === 1 ? 'Wertung' : 'Wertungen'})`);
   if (per.length > 1) {
-    const sorted = [...per].sort((a, b) => b.avg - a.avg);
-    if (sorted[0].avg - sorted[sorted.length - 1].avg >= 0.3) row('Großzügiger', `${sorted[0].name} 😇`);
+    // Fair vergleichen: nur Einträge, die alle bewertet haben
+    const shared = all.filter((x) => per.every((p) => x.list.some((r) => r.user === p.user)));
+    if (shared.length >= 2) {
+      const cmp = per.map((p) => ({ ...p, avg: shared.reduce((a, x) => a + x.list.find((r) => r.user === p.user).score, 0) / shared.length }))
+        .sort((a, b) => b.avg - a.avg);
+      if (cmp[0].avg - cmp[cmp.length - 1].avg >= 0.3) row('Großzügiger', `${cmp[0].name} 😇 (+${fmt1(cmp[0].avg - cmp[cmp.length - 1].avg)} bei ${shared.length} gemeinsamen)`);
+      else row('Großzügiger', `Gleich streng 🤝 (${shared.length} gemeinsame)`);
+    }
   }
   // Uneinig
   const disputed = all.filter((x) => x.count > 1).map((x) => ({ x, d: Math.max(...x.list.map((r) => r.score)) - Math.min(...x.list.map((r) => r.score)) }))
     .sort((a, b) => b.d - a.d)[0];
   if (disputed?.d >= 2) row('Am uneinigsten', `${disputed.x.title} (${disputed.x.list.map((r) => `${r.name} ${r.score}`).join(' vs. ')})`);
-  const agree = all.filter((x) => x.count > 1 && new Set(x.list.map((r) => r.score)).size === 1 && x.avg >= 8)[0];
+  const agree = all.filter((x) => x.count > 1 && new Set(x.list.map((r) => r.score)).size === 1 && x.avg >= 8).sort((a, b) => b.avg - a.avg)[0];
   if (agree) row('Einig begeistert', `${agree.title} (alle ${agree.list[0].score}/10)`);
 
   if (what === 'filme') {

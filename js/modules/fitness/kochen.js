@@ -406,7 +406,14 @@ async function renderShopping(el, ctx) {
 async function render(el, ctx) {
   shownCtx = ctx;
   if (ctx.query.v === 'einkauf') return renderShopping(el, ctx);
-  return renderRecipes(el, ctx);
+  await renderRecipes(el, ctx);
+  // Aus der Bestenliste: #/kochen?r=<id> öffnet das Rezept direkt (zum Bewerten)
+  if (ctx.query.r) {
+    const r = recipeById(ctx.query.r);
+    delete ctx.query.r;
+    history.replaceState(null, '', '#/kochen');
+    if (r) setTimeout(() => openRecipe(r, ctx), 0);
+  }
 }
 
 registerModule({

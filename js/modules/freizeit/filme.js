@@ -267,13 +267,17 @@ function unknownRow(f, ctx) {
       icon('plus', 18), h('span', null, 'Merken')));
 }
 
+/** Gesehen, aber von mir noch nicht bewertet? (Ohne Namen zählt jede fehlende Wertung.) */
+const needsMyRating = (sum) => !sum?.mine;
+
 function watchedRow(f, ctx, sum) {
-  return h('button', { class: 'list-item film-done', onclick: () => openFilm(f, ctx) },
+  const todo = needsMyRating(sum);
+  return h('button', { class: 'list-item film-done' + (todo ? ' needs-rating' : ''), onclick: () => openFilm(f, ctx) },
     poster(f),
     h('span', { class: 'list-main' },
       h('span', { class: 'list-title' }, f.title),
       h('span', { class: 'list-sub' }, [f.watchedAt ? `gesehen am ${formatDate(f.watchedAt)}` : 'gesehen', scoreText(sum) || null].filter(Boolean).join(' · '))),
-    icon('chevR', 18));
+    todo ? h('span', { class: 'rate-me' }, '⭐ Bewerten') : icon('chevR', 18));
 }
 
 function decideBar(films, ctx) {
@@ -629,10 +633,29 @@ async function render(el, ctx) {
     unknownList.length ? h('div', { class: 'list' }, unknownList.map((f) => unknownRow(f, ctx))) : null,
     h('button', { class: 'btn block', onclick: () => openEditor(null, ctx, { unknown: true }) }, icon('plus', 18), ' Film zu The Unknown hinzufügen')));
 
+  const unrated = seen.filter((f) => needsMyRating(ratings.get(filmRatingKey(f))));
+  if (unrated.length) {
+    el.append(h('button', { class: 'banner rate-banner', onclick: () => openFilm(unrated[0], ctx) },
+      h('span', { class: 'rate-todo-star' }, '⭐'),
+      h('div', { style: { flex: 1, textAlign: 'left' } },
+        h('strong', null, unrated.length === 1 ? `Wie fandest du „${unrated[0].title}“?` : `${unrated.length} gesehene Filme warten auf deine Wertung`),
+        h('div', { class: 'small muted' }, unrated.length === 1 ? 'Kurz Punkte vergeben – dann zählt er in der Bestenliste.' : `Los geht’s mit „${unrated[0].title}“ – dann stimmt die Bestenliste.`)),
+      icon('chevR', 18)));
+  }
+
   if (seen.length) {
     el.append(h('details', { class: 'card collapse', open: seenOpen, ontoggle: (e) => { seenOpen = e.currentTarget.open; } },
-      h('summary', null, icon('check', 20), h('strong', null, `Schon gesehen (${seen.length})`), h('span', { class: 'collapse-hint small muted' }, 'antippen zum Aufklappen')),
+      h('summary', null, icon('check', 20), h('strong', null, `Schon gesehen (${seen.length})`),
+        unrated.length ? h('span', { class: 'rate-count' }, `${unrated.length} ⭐ offen`) : h('span', { class: 'collapse-hint small muted' }, 'antippen zum Aufklappen')),
       h('div', { class: 'list' }, seen.map((f) => watchedRow(f, ctx, ratings.get(filmRatingKey(f)))))));
+  }
+
+  // Aus der Bestenliste: #/filme?film=<id> öffnet den Film direkt (zum Bewerten)
+  if (ctx.query.film) {
+    const f = films.find((x) => x.id === ctx.query.film);
+    delete ctx.query.film;
+    history.replaceState(null, '', '#/filme');
+    if (f) setTimeout(() => openFilm(f, ctx), 0);
   }
 
   // Hintergrund: offline hinzugefügte Filme mit Wikipedia abgleichen, gemeinsame Liste abgleichen

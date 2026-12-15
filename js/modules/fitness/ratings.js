@@ -27,15 +27,17 @@ const scoreOf = (r) => (r.score != null ? Number(r.score) : r.stars != null ? Nu
 export async function loadRatings() {
   const best = new Map();   // key|user → neuester Datensatz
   for (const r of await items.all('rating')) {
-    if (r.deleted || !r.key) continue;
+    if (!r.key) continue;
     const user = r.user || userKey(r.updatedBy) || '?';   // ältere Form (von Geräten vor 0.20)
     const k = `${r.key}|${user}`;
     const prev = best.get(k);
+    // Auch Löschungen zählen mit: Ist die neueste Fassung gelöscht, lebt keine ältere wieder auf.
     if (!prev || (r.updatedAt || 0) > (prev.updatedAt || 0)) best.set(k, { ...r, user, name: r.name || r.updatedBy || 'Unbekannt' });
   }
   const mineUser = userKey(me());
   const out = new Map();
   for (const r of best.values()) {
+    if (r.deleted) continue;
     const score = scoreOf(r);
     if (!score) continue;
     const s = out.get(r.key) || { list: [], count: 0, avg: 0, score: 0, mine: null };
@@ -132,7 +134,9 @@ export function scorePicker(value, onChange) {
 }
 
 /** Punktzahl als kleines Abzeichen, z. B. für die Bewertungen der anderen. */
-export const scoreBadge = (score) => h('span', { class: 'score-badge', style: `--n:${score}` }, `${score}/10`);
+/** Punkte-Plakette; mit avg/count zeigt sie den echten Ø (z. B. „Ø 9,5“ statt gerundet „10/10“). */
+export const scoreBadge = (score, { avg, count } = {}) => h('span', { class: 'score-badge', style: `--n:${Math.round(score)}` },
+  count > 1 && avg != null ? `Ø ${fmt(avg, 1)}` : `${Math.round(score)}/10`);
 
 /** Bewertungs-Block für Detailansichten: eigene Punkte + alle anderen mit Namen + Durchschnitt. */
 export async function ratingsBlock(key, { onChange } = {}) {

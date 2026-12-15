@@ -36,6 +36,9 @@ const LOOK = {
   kuerbiskerne: ['#4f6b33', 'sprinkle'], chiasamen: ['#3a3a3a', 'sprinkle'], leinsamen: ['#8a5a32', 'sprinkle'],
   sesam: ['#efe2bf', 'sprinkle'], tahini: ['#d9b77f', 'drizzle'], datteln: ['#6a3a1f', 'round'], kakao: ['#5a3624', 'base'],
   ahornsirup: ['#b8641e', 'drizzle'], hefeflocken: ['#f2d16a', 'sprinkle'], sojasauce: ['#4a2a18', 'drizzle'],
+  tomatenmark: ['#b8321f', 'skip'], berglinsen: ['#6b5a3a', 'round'], rote_bete: ['#8e1f45', 'chunk'], ananas: ['#f6d04d', 'chunk'],
+  lauch: ['#a9cf6a', 'ring'], polenta: ['#f2c84b', 'base'], erdnuesse: ['#c98d4a', 'sprinkle'], cashews: ['#e8cf9a', 'round'],
+  kokosraspeln: ['#f7f2e6', 'sprinkle'], pak_choi: ['#5fae4a', 'leaf'], oliven: ['#2e2a26', 'round'], vollkornmehl: ['#d9bf8f', 'skip'],
   miso: ['#c9975a', 'base'], bruehe: ['#d6a55a', 'base'], gewuerze: ['#a0522d', 'skip'],
 };
 
