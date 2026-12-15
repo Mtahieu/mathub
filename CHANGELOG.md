@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.0 – 2026-12-15
+
+- **Startseite:** Gleich unter der Begrüßung zeigt „Eure Nummer 1“ den besten Film und das beste Essen aus der Bestenliste (mit Poster bzw. Bild und Ø-Punkten). Antippen öffnet Film oder Rezept, „Bestenliste ›“ führt zur ganzen Liste. Erscheint, sobald etwas bewertet ist. Module können dafür `homeTop` anbieten.
+
 ## 0.31.0 – 2026-12-15
 
 - **24 neue vegane Rezepte** (jetzt 61): Dinkel-Bananen-Pancakes, Bratapfel-Porridge, Frühstücks-Burrito, Knusper-Granola, Rotes Thai-Curry mit Ananas, Polenta mit Pilzragout, Pasta Puttanesca, Berglinsen-Rote-Bete-Salat, Pad Thai, Kartoffel-Lauch-Suppe, Cashew-Blumenkohl-Curry, Ofen-Gnocchi, Bibimbap, Linsen-Tacos, Minestrone, Linsen-Shepherd’s-Pie, Erdnuss-Süßkartoffel-Eintopf, Tofu-Nuggets aus der Heißluftfritteuse, Chana Saag, Quinoa-Mango-Salat, Schoko-Nicecream, Rote-Bete-Hummus, Tamari-Mandeln, Kokos-Ananas-Bowl. Neue Zutaten u. a. Tomatenmark, Berglinsen, Rote Bete, Ananas, Lauch, Polenta, Cashews, Pak Choi.

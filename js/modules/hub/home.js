@@ -41,6 +41,13 @@ async function render(el) {
   el.append(h('section', { class: 'home-hero' },
     h('h1', { class: 'home-greet' }, greeting()),
     h('p', { class: 'home-sub' }, subline())));
+  // Gleich unter der Begrüßung (homeTop), z. B. „Eure Nummer 1“ aus der Bestenliste
+  for (const m of getModules()) {
+    if (!m.homeTop) continue;
+    const slot = h('div', { class: 'home-slot' });
+    el.append(slot);
+    Promise.resolve(m.homeTop()).then((c) => { if (c) slot.replaceWith(c); else slot.remove(); }).catch(() => slot.remove());
+  }
   el.append(h('figure', { class: 'home-quote' },
     h('blockquote', { lang: 'en' }, `“${q.text}”`),
     h('figcaption', null, q.src ? `— ${q.src}` : '— Mathub-Weisheit')));

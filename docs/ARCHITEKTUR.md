@@ -96,6 +96,7 @@ registerModule({
   loadData(from, to) { return … },                     // Zusatzdaten außerhalb von entries → data.ext[id] (async ok)
   launch() {},                                          // beim Start vor dem Router (z. B. geteilter WhatsApp-Link)
   homeCard() { return card(…) },                        // Karte auf der Startseite (async ok, lädt im Hintergrund)
+  homeTop() { return card(…) },                         // Karte direkt unter der Begrüßung (z. B. „Eure Nummer 1“ in mehr.js)
 });
 ```
 

@@ -48,6 +48,22 @@ async function renderMehr(el) {
     icon('chevR', 18))))));
 }
 
+// ---------- Startseite: bester Film & bestes Essen ----------
+async function homeTop() {
+  const { films, recipes } = await rankings();
+  const f = films[0]; const r = recipes[0];
+  if (!f && !r) return null;
+  const tile = (x, kind) => h('a', { class: 'home-best-tile', href: x.film ? `#/filme?film=${encodeURIComponent(x.id)}` : `#/kochen?r=${encodeURIComponent(x.id)}` },
+    h('div', { class: 'home-best-pic' }, x.film ? poster(x.film, 'md') : recipeImage(x.recipe, { size: 'sm' }), h('span', { class: 'home-best-medal' }, '🥇')),
+    h('span', { class: 'home-best-kind' }, kind),
+    h('span', { class: 'home-best-title' }, x.title),
+    scoreBadge(x.avg, x));
+  return h('section', { class: 'card home-best' },
+    h('a', { class: 'home-best-head', href: '#/bestenliste' + (f ? '' : '?was=rezepte') },
+      icon('trophy', 18), h('strong', null, 'Eure Nummer 1'), h('span', { class: 'link small' }, 'Bestenliste ›')),
+    h('div', { class: 'home-best-grid' }, f ? tile(f, '🎬 Bester Film') : null, r ? tile(r, '🍽 Bestes Essen') : null));
+}
+
 // ---------- Daten ----------
 async function rankings() {
   const ratings = await loadRatings();
@@ -260,5 +276,6 @@ registerModule({
   description: 'Bestenliste, Auswertungen und weitere Seiten',
   order: 95,
   nav: { tab: 4, label: 'Mehr', icon: 'more' },
+  homeTop,
   routes: [{ path: '/mehr', render: renderMehr }, { path: '/bestenliste', render: renderBest }],
 });
