@@ -71,7 +71,7 @@ async function buildCard() {
   const paired = Object.keys((await connection())?.partners || {}).length > 0;
 
   const myNote = list.find((n) => mine && userKey(n.author) === userKey(mine));
-  const input = textarea({ placeholder: myNote ? 'Neue Nachricht – ersetzt deine alte …' : 'Kurze Nachricht hinterlassen …', rows: 2 });
+  const input = textarea({ placeholder: myNote ? 'Neue Nachricht – ersetzt deine alte …' : 'Kurze Nachricht – „Heute Pizza?“, „Film um 8?“ …', rows: list.length ? 2 : 1 });
   input.maxLength = MAX_LEN;
   const counter = h('span', { class: 'small muted pin-count' });
   const send = h('button', { class: 'btn btn-primary small', type: 'button', disabled: true }, icon('send', 16), myNote ? ' Ersetzen' : ' Anpinnen');
@@ -110,10 +110,9 @@ async function buildCard() {
 
   const c = card('Pinnwand', { iconName: 'pin', cls: 'pin-card', actions: list.length > SHOW
     ? h('button', { class: 'link', type: 'button', onclick: () => { expanded = !expanded; refresh(); } }, expanded ? 'Weniger' : `Alle ${list.length}`) : null },
-    list.length ? h('div', { class: 'pin-list' }, shown.map(noteEl))
-      : h('p', { class: 'small muted' }, 'Noch leer. Hinterlasst euch hier kurze Nachrichten – „Heute Pizza?“, „Film um 8?“ …'),
-    h('div', { class: 'pin-form' }, input, h('div', { class: 'pin-form-row' }, counter, send)),
-    paired ? null : h('p', { class: 'small muted' }, 'Damit die andere Person deine Nachrichten sieht: Filme → Teilen-Symbol → „Verbinden“.'));
+    list.length ? h('div', { class: 'pin-list' }, shown.map(noteEl)) : null,
+    h('div', { class: 'pin-form' }, input, h('div', { class: 'pin-form-row' },
+      paired ? counter : h('a', { class: 'link small pin-pair', href: '#/verbinden' }, 'Handys verbinden ›'), send)));
 
   // Als gesehen merken (das „neu“ bleibt für diese Ansicht stehen)
   const newest = list.find((n) => n.author !== mine)?.createdAt || 0;

@@ -1,6 +1,6 @@
 # Architektur
 
-Mathub ist bewusst **modular** gebaut: Jede Funktion ist ein Modul, das sich in einer Registry anmeldet. Der Kern (Navigation, Design, Backup, Erinnerungen) fragt die Module ab, statt sie zu kennen. Aktuell gibt es drei Tabs: Home, Filme, Kochen. Neue Bereiche kommen als neue Module dazu, ohne bestehenden Code umzubauen.
+Mathub ist bewusst **modular** gebaut: Jede Funktion ist ein Modul, das sich in einer Registry anmeldet. Der Kern (Navigation, Design, Backup, Erinnerungen) fragt die Module ab, statt sie zu kennen. Aktuell gibt es vier Tabs: Home, Filme, Kochen, Mehr. Neue Bereiche kommen als neue Module dazu, ohne bestehenden Code umzubauen.
 
 ```
 index.html, manifest.webmanifest, sw.js   PWA-Hülle + Offline-Cache
@@ -20,10 +20,11 @@ js/core/
   reminders.js  Text der Erinnerungen aus reminderNote() der Module, sonst ein Spruch (läuft im Service Worker)
 js/modules/
   index.js      ← hier werden Bereiche und Module eingebunden
-  hub/          mehr (Reiter „Mehr“: Bestenliste & Auswertungen aus den Bewertungen, Links), home (Startseite mit Begrüßung & Spruch), home-quotes, benachrichtigung (Neues vom gekoppelten Handy melden: im Hintergrund über den Abgleich, bei geschlossener App per Periodic Background Sync im Service Worker → `verbindung.peekNew`), pinnwand (eine geteilte Nachricht pro Person, items kind `notiz`, id `notiz:u:<name>`), settings (inkl. Design)
+  hub/          home (Begrüßung, „Heute“-Board aus homeToday() der Module, Zitat), unternehmungen (Liste Ausflüge/Ideen, items kind `unternehmung`),
+                rueckblick (Jahresrückblick, liest nur), mehr (Reiter „Mehr“: Bestenliste & Auswertungen aus den Bewertungen, Links), home (Startseite mit Begrüßung & Spruch), home-quotes, benachrichtigung (Neues vom gekoppelten Handy melden: im Hintergrund über den Abgleich, bei geschlossener App per Periodic Background Sync im Service Worker → `verbindung.peekNew`), pinnwand (eine geteilte Nachricht pro Person, items kind `notiz`, id `notiz:u:<name>`), settings (inkl. Design)
   fitness/      Bereich „Kochen“ (Ordnername historisch): kochen (Rezeptliste wie Filme, Einkaufsliste), kochmodus,
                 food-data (Zutaten & Rezepte; angezeigt nur vegane), rezept-bild (gezeichnete Rezeptbilder aus den Zutaten),
-                rezept-log (gegessen), ratings (Bewertungen) – gegessen, Bewertungen & Einkaufsliste werden geteilt
+                rezept-log (gegessen), ratings (Bewertungen), rezept-wahl + matchen (Rezept-Matching, items kind `rezeptwahl`) – gegessen, Bewertungen & Einkaufsliste werden geteilt
   freizeit/     karlsruhe (Veranstaltungen von keepkarlsruheboring.org), filme (Seite), filme-data (Startliste & Infos), filme-store (Datenzugriff), teilen (Teilen per
                 WhatsApp-Link), filme-wiki (Wikipedia/Wikidata-Abgleich), filme-poster (Titelbilder)
 tools/          check.mjs, bump-version.mjs, send-push.mjs (für den Workflow)
@@ -57,6 +58,8 @@ Aktuelle Typen:
 | `supplements` (1/Tag) — **nicht mehr genutzt** seit 0.13.0 | `{taken:{itemId: Zeitstempel}}` |
 | item `supplement` — **nicht mehr genutzt** seit 0.13.0 | `{catalogId?, name, dose, slot, days[0–6], mode:'plan'|'bedarf'}` |
 | item `rating` | `{id:'rating:<key>@<person>', key, user, name, score 1–10, date, updatedBy, deleted?}` – eine Bewertung pro Person; key = `rezept:<id>` oder `film:<filmId>`; Person = normalisierter Profilname; wird geteilt |
+| item `rezeptwahl` | `{id:'rezeptwahl:<rezeptId>@<person>', recipeId, user, name, vote: 1\|-1, updatedBy, deleted?}` – Rezept-Matching; Match = ≥2 Personen wollen, niemand lehnt ab; wird geteilt |
+| item `unternehmung` | `{id:'unternehmung:<zufall>' oder 'unternehmung:idee-<schlüssel>', title, emoji, cat, note?, done, doneAt?, updatedBy, deleted?}` – Bewertungen mit key `unternehmung:<id>`; wird geteilt |
 | item `gegessen` | `{id:'gegessen:<datum>:<rezeptId>', recipeId, date, slot?, updatedBy, deleted?}` – wird geteilt |
 | kv `kochen:fotos2` / `kochen:fotoAus` | gemerkte Foto-Treffer je Rezept / ausgeblendete Fotos (nur Gerät) |
 | item `film` | `{catalogId?, title, year?, runtime?, genres:[], moods:[], intensity 1–3, emoji?, note?, watched, watchedAt?, stars?, wiki?, wikidata?, deTitle?, origTitle?, director?, cast?, country?, desc?, wikiCheckedAt?, wikiNeedsChoice?, deleted?}` |
@@ -97,6 +100,7 @@ registerModule({
   launch() {},                                          // beim Start vor dem Router (z. B. geteilter WhatsApp-Link)
   homeCard() { return card(…) },                        // Karte auf der Startseite (async ok, lädt im Hintergrund)
   homeTop() { return card(…) },                         // Karte direkt unter der Begrüßung (z. B. „Eure Nummer 1“ in mehr.js)
+  homeToday() { return {order, kicker, title, sub, href, pic?, emoji?} },  // Kachel im „Heute“-Board der Startseite (Film, Essen, Unternehmung)
 });
 ```
 

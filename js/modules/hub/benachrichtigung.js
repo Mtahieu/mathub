@@ -7,17 +7,19 @@
 //     nach (verbindung.js → peekNew) und meldet Neues.
 // Echte Sofort-Push bei geschlossener App ginge nur mit Server oder Zusatz-App (z. B. ntfy).
 //
-// kv 'benachrichtigung' {on, aus:{pinnwand|filme|kochen|einkauf: true}} · kv 'notify:done' [Schlüssel bereits gemeldet]
+// kv 'benachrichtigung' {on, aus:{pinnwand|filme|kochen|einkauf|unternehmungen: true}} · kv 'notify:done' [Schlüssel bereits gemeldet]
 // Dieses Modul wird auch im Service Worker geladen – kein DOM beim Laden benutzen.
 
 import { kv, items } from '../../core/db.js';
 import { recipeById } from '../fitness/food-data.js';
+import { likedByOther } from '../fitness/rezept-wahl.js';
 
 export const CATEGORIES = [
   ['pinnwand', '📌 Pinnwand'],
   ['filme', '🎬 Filme'],
   ['kochen', '🍽 Rezepte'],
   ['einkauf', '🛒 Einkaufsliste'],
+  ['unternehmungen', '🎯 Unternehmungen'],
 ];
 export const SYNC_TAG = 'mathub-neues';
 const FRESH_MS = 36 * 3600 * 1000;   // nur Frisches melden (auch wenn der komplette Stand kommt)
@@ -47,14 +49,27 @@ export async function describe(payload, from) {
   }
   for (const r of payload.items?.rating || []) {
     if (!fresh(r) || !r.score) continue;
-    const name = r.key?.startsWith('rezept:') ? recipeById(r.key.slice(7))?.name : r.key?.startsWith('film:') ? await filmTitle(r.key.slice(5)) : null;
+    const act = r.key?.startsWith('unternehmung:');
+    const name = r.key?.startsWith('rezept:') ? recipeById(r.key.slice(7))?.name : r.key?.startsWith('film:') ? await filmTitle(r.key.slice(5))
+      : act ? (await items.get(r.key.slice(13)))?.title : null;
     if (!name) continue;
     const film = r.key.startsWith('film:');
-    out.push({ key: `rating:${r.id}:${r.score}`, cat: film ? 'filme' : 'kochen', text: `⭐ ${r.name || who}: ${quote(name)} – ${r.score}/10`, url: film ? './#/filme' : './#/kochen' });
+    out.push({ key: `rating:${r.id}:${r.score}`, cat: film ? 'filme' : act ? 'unternehmungen' : 'kochen', text: `⭐ ${r.name || who}: ${quote(name)} – ${r.score}/10`, url: film ? './#/filme' : act ? './#/unternehmungen' : './#/kochen' });
   }
   for (const g of payload.items?.gegessen || []) {
     const name = fresh(g) && recipeById(g.recipeId)?.name;
     if (name) out.push({ key: `gegessen:${g.id}`, cat: 'kochen', text: `🍽 ${g.updatedBy || who} hat ${quote(name)} gegessen`, url: './#/kochen' });
+  }
+  // Rezept-Matching: die andere Person will, was hier schon jemand anderes wollte → Match
+  for (const v of payload.items?.rezeptwahl || []) {
+    const name = fresh(v) && v.vote > 0 && recipeById(v.recipeId)?.name;
+    if (name && await likedByOther(v.recipeId, v.user)) out.push({ key: `match:${v.recipeId}`, cat: 'kochen', text: `💚 Match! Ihr habt beide Lust auf ${quote(name)}`, url: './#/matchen' });
+  }
+  for (const u of payload.items?.unternehmung || []) {
+    if (!fresh(u) || !u.title) continue;
+    const isNew = Math.abs((u.updatedAt || 0) - (u.createdAt || 0)) < 10 * 60 * 1000;
+    if (isNew && !u.done) out.push({ key: `unternehmung-neu:${u.id}`, cat: 'unternehmungen', text: `🎯 ${u.updatedBy || who}: ${quote(u.title)} auf die Liste`, url: './#/unternehmungen' });
+    else if (u.done && u.doneAt) out.push({ key: `unternehmung-gemacht:${u.id}`, cat: 'unternehmungen', text: `✅ ${quote(u.title)} gemacht – jetzt bewerten`, url: './#/unternehmungen' });
   }
   const shop = [];
   for (const e of payload.items?.einkauf || []) {

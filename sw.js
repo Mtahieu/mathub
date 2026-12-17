@@ -6,7 +6,7 @@ import { kv, openDB } from './js/core/db.js';
 import { peekNew } from './js/modules/freizeit/verbindung.js';
 import { notifyLines, notifyConfig, SYNC_TAG } from './js/modules/hub/benachrichtigung.js';
 
-const VERSION = '0.32.0';
+const VERSION = '0.33.0';
 const CACHE = `mathub-${VERSION}`;
 const POSTER_CACHE = 'posters-v1';   // Filmposter von Wikipedia – bleibt über Updates erhalten
 const POSTER_HOST = 'upload.wikimedia.org';
@@ -40,6 +40,8 @@ const PRECACHE = [
   './js/modules/hub/pinnwand.js',
   './js/modules/hub/benachrichtigung.js',
   './js/modules/hub/mehr.js',
+  './js/modules/hub/unternehmungen.js',
+  './js/modules/hub/rueckblick.js',
   './js/modules/hub/home-quotes.js',
   './js/modules/hub/settings.js',
   './js/modules/fitness/food-data.js',
@@ -49,6 +51,8 @@ const PRECACHE = [
   './js/modules/fitness/ratings.js',
   './js/modules/fitness/rezept-bild.js',
   './js/modules/fitness/rezept-log.js',
+  './js/modules/fitness/rezept-wahl.js',
+  './js/modules/fitness/matchen.js',
   './js/modules/freizeit/filme-data.js',
   './js/modules/freizeit/filme-poster.js',
   './js/modules/freizeit/filme-store.js',

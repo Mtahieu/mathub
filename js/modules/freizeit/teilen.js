@@ -88,6 +88,8 @@ export function summarize(p) {
   if (g) parts.push(`${g}× gegessen`);
   if (p.items.einkauf?.length) parts.push('Einkaufsliste');
   if (p.items.notiz?.length) parts.push('Pinnwand');
+  if (p.items.rezeptwahl?.length) parts.push('Rezept-Matching');
+  if (p.items.unternehmung?.length) parts.push('Unternehmungen');
   if (p.shared['filme:heute']) parts.push('Film für heute Abend');
   return parts.join(', ');
 }

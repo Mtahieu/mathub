@@ -681,6 +681,15 @@ async function reminderNote(slot, date) {
   return `🎬 Heute Abend: ${f.title}`;
 }
 
+/** Kachel fürs „Heute“-Board der Startseite: Film für heute Abend oder Weg zur Merkliste. */
+async function homeToday() {
+  const films = await loadFilms();
+  const pick = await tonightPick(films);
+  if (pick) return { order: 10, kicker: '🍿 Heute Abend', title: pick.title, sub: [pick.year, minutes(pick)].filter(Boolean).join(' · ') || 'Film für heute', href: '#/filme', pic: poster(pick, 'md') };
+  const open = films.filter((f) => !f.watched && f.list !== 'unknown').length;
+  return { order: 10, kicker: '🍿 Filmabend', title: 'Noch kein Film', sub: open ? `${open} auf der Merkliste – aussuchen` : 'Merkliste füllen', href: '#/filme', emoji: '🎬' };
+}
+
 function summarizeDay(date, data) {
   return data.itemsOf('film').filter((f) => !f.deleted && f.watched && f.watchedAt === date).map((f) => `🎬 „${f.title}“ gesehen`);
 }
@@ -693,6 +702,6 @@ registerModule({
   order: 70,
   nav: { tab: 2, label: 'Filme', icon: 'film' },
   routes: [{ path: '/filme', render }],
-  todayCard, summarizeDay, reminderNote,
+  todayCard, summarizeDay, reminderNote, homeToday,
 });
 

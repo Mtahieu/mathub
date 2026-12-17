@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.33.0 – 2026-12-17
+
+- **Jahresrückblick „Euer 2026“** (Mehr → Jahresrückblick, im Dezember und Januar auch auf der Startseite): bunte Folien zum Durchscrollen – gesehene Filme mit Stunden auf dem Sofa und Monatsbalken, Film des Jahres, gekochte Essen und Dauerbrenner, Gericht des Jahres, Unternehmungen, wer großzügiger bewertet und euer größter Streitfall. Mit „Rückblick teilen“. Ältere Jahre über die Pfeile oben.
+- **Rezept-Matching „Was essen wir?“** (Kochen → grünes Banner): Jede*r wischt Rezepte für sich – rechts = Lust drauf, links = eher nicht, antippen = Rezept ansehen, ↩ nimmt die letzte Entscheidung zurück. Wollen beide dasselbe, gibt’s ein Match mit Feier und „Einkaufen“-Knopf, auf dem anderen Handy kommt „💚 Match!“ als Benachrichtigung. Was die andere Person schon will, kommt zuerst. Nur für Rezepte – Filme besprecht ihr weiter gemeinsam.
+- **Unternehmungen** (Mehr → Unternehmungen): gemeinsame Liste für Ausflüge, Date-Ideen und neue Hobbys – merken, „Gemacht“ abhaken, 1–10 bewerten. 25 Ideen zum Antippen (Vierordtbad, Turmberg, ZKM, Bouldern, Straßburg …), eigene Einträge mit +, 🎲 zieht zufällig etwas von der Liste. Wird geteilt; neue Einträge melden sich auf dem anderen Handy (Benachrichtigungen → 🎯 Unternehmungen).
+- **Einkaufsliste – schnell dazu:** Unter „Sonstiges“ stehen Haushalts-Klassiker (Spülmittel, Klopapier, Müllbeutel, Spülmaschinentabs …) und früher Eingetragenes (↺) zum Antippen.
+- **Neue Startseite:** Datum statt „MATHUB“-Schriftzug und ein „Heute“-Board mit drei Kacheln: Film für heute Abend (oder Weg zur Merkliste), euer neuestes Rezept-Match und eine Idee von eurer Unternehmungen-Liste. Das Zitat steht jetzt ruhig und gut lesbar ganz unten. Pinnwand kompakter, ohne langen Erklärtext. Einstellungen nur noch unter „Mehr“ (kein doppeltes Zahnrad).
+- **Kochen:** Jedes Rezept steht nur noch in einer Reihe (vorher tauchte z. B. der Erdnuss-Porridge dreimal auf) – die Reihen sind ausgeglichen, das Tagesrezept fehlt darunter.
+
 ## 0.32.0 – 2026-12-15
 
 - **Startseite:** Gleich unter der Begrüßung zeigt „Eure Nummer 1“ den besten Film und das beste Essen aus der Bestenliste (mit Poster bzw. Bild und Ø-Punkten). Antippen öffnet Film oder Rezept, „Bestenliste ›“ führt zur ganzen Liste. Erscheint, sobald etwas bewertet ist. Module können dafür `homeTop` anbieten.

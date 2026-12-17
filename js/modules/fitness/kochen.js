@@ -23,6 +23,7 @@ import { recipeSvg, hasIngredientLook } from './rezept-bild.js';
 import { markEaten, unmarkEaten, eatenIndex } from './rezept-log.js';
 import { teaser } from './rezept-texte.js';
 import { openCookMode, findTimes, startTimer } from './kochmodus.js';
+import { loadVotes, matchesOf } from './rezept-wahl.js';
 
 const rKey = (r) => 'rezept:' + (r.id || r);
 const persons = () => getSettingsSync().prefs.food?.servings || 1;
@@ -51,7 +52,7 @@ async function putCart(rec) {
   if (!rec.deleted) delete out.deleted;
   return items.put(out);
 }
-async function addToCart(r, n) {
+export async function addToCart(r, n) {
   const id = 'einkauf:r:' + r.id;
   const old = await items.get(id);
   await putCart({ id, type: 'rezept', recipeId: r.id, n: (old && !old.deleted ? old.n || 0 : 0) + n });
@@ -67,6 +68,23 @@ async function addExtras(text) {
   for (const t of parts) await putCart({ id: 'einkauf:e:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: 'eigen', text: t });
   return parts.length;
 }
+/** Schnell dazu: Haushalt & Alltag, was nicht im Rezept steht. */
+const QUICK_EXTRAS = [
+  ['🧽', 'Spülmittel'], ['🧻', 'Klopapier'], ['🧻', 'Küchenrolle'], ['🗑️', 'Müllbeutel'], ['🍽️', 'Spülmaschinentabs'],
+  ['🧺', 'Waschmittel'], ['🧽', 'Schwämme'], ['🪥', 'Zahnpasta'], ['🧴', 'Duschgel'], ['🧴', 'Shampoo'], ['🤧', 'Taschentücher'],
+  ['🧼', 'Handseife'], ['📄', 'Backpapier'], ['🥡', 'Frischhaltefolie'], ['🧂', 'Salz'], ['🫒', 'Olivenöl'],
+  ['🥛', 'Hafermilch'], ['☕', 'Kaffee'], ['🍞', 'Brot'], ['🍎', 'Obst'], ['🥤', 'Sprudel'], ['🍫', 'Schokolade'],
+];
+/** Früher eingetragene eigene Einträge (auch erledigte), die gerade nicht auf der Liste stehen – neueste zuerst. */
+async function recentExtras(current) {
+  const on = new Set(current.map((x) => x.text.toLowerCase()));
+  const seen = new Set();
+  return (await items.all('einkauf')).filter((x) => x.type === 'eigen' && x.text)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    .map((x) => x.text).filter((t) => { const k = t.toLowerCase(); if (on.has(k) || seen.has(k)) return false; seen.add(k); return true; });
+}
+let quickOpen = false;
+
 async function removeExtra(x) {
   await putCart({ id: x.id, type: 'eigen', text: x.text, deleted: true });
   await setChecked(x.zid, false);
@@ -200,6 +218,22 @@ const SHELVES = [
   { title: 'Kleine Snacks', emoji: '🥜', pick: (r) => r.meals.includes('snack') },
 ];
 
+/**
+ * Jedes Rezept steht nur in einer Reihe (vorher tauchte z. B. ein Porridge in drei Reihen auf):
+ * Rezepte mit wenigen passenden Reihen zuerst, jeweils in die bisher kürzeste Reihe. Das Tagesrezept oben fehlt in den Reihen.
+ */
+function shelfHomes(hero) {
+  const fits = (r) => SHELVES.filter((sh) => sh.pick(r));
+  const count = new Map(SHELVES.map((sh) => [sh, 0]));
+  const home = new Map();
+  for (const r of [...RECIPES].filter((x) => x !== hero).sort((a, b) => fits(a).length - fits(b).length || a.id.localeCompare(b.id))) {
+    const c = fits(r).sort((a, b) => count.get(a) - count.get(b));
+    if (!c.length) continue;
+    home.set(r.id, c[0]); count.set(c[0], count.get(c[0]) + 1);
+  }
+  return home;
+}
+
 /** Rezept des Tages: passend zur Tageszeit, bevorzugt noch nicht gegessen – jeden Tag ein anderes. */
 function dishOfTheDay(eaten) {
   const hr = new Date().getHours();
@@ -275,6 +309,15 @@ async function renderRecipes(el, ctx) {
     MEAL_CHIPS.map(([k, l]) => chip(l, filter.meal === k, () => { filter.meal = k; ctx.refresh(); })),
     TAG_CHIPS.map((k) => chip(TAGS[k], filter.tag === k, () => { filter.tag = filter.tag === k ? null : k; ctx.refresh(); }))));
 
+  const votes = await loadVotes(me());
+  const matches = matchesOf(votes).filter((m) => recipeById(m.recipeId));
+  el.append(h('a', { class: 'banner match-banner', href: '#/matchen' },
+    h('span', { class: 'match-banner-ic', 'aria-hidden': 'true' }, '💚'),
+    h('div', { style: { flex: 1 } },
+      h('strong', null, matches.length ? `${matches.length} ${matches.length === 1 ? 'Match' : 'Matches'}: ${recipeById(matches[0].recipeId).name}${matches.length > 1 ? ' …' : ''}` : 'Was essen wir? Wischt & matcht'),
+      h('div', { class: 'small muted' }, matches.length ? 'Ihr wollt beide – antippen für alle Matches & weiter wischen' : 'Jede*r wischt für sich – wollt ihr beide dasselbe, gibt’s ein Match')),
+    icon('chevR', 18)));
+
   const box = h('div', { class: 'food-page' });
   el.append(box);
 
@@ -301,9 +344,10 @@ async function renderRecipes(el, ctx) {
           h('span', { class: 'food-hero-title' }, hero.name),
           h('span', { class: 'food-hero-teaser' }, teaser(hero)),
           h('span', { class: 'food-hero-meta' }, `⏱ ${hero.time} Min. · ${fmtInt(hero.nut.kcal)} kcal · ${hero.nut.p} g Protein`))));
+      const home = shelfHomes(hero);
       for (const sh of SHELVES) {
-        const list = RECIPES.filter(sh.pick).sort(sh.sort || ((a, b) => (eaten.byRecipe.has(a.id) - eaten.byRecipe.has(b.id)) || stars(b) - stars(a)));
-        if (list.length < 2) continue;
+        const list = RECIPES.filter((r) => home.get(r.id) === sh).sort(sh.sort || ((a, b) => (eaten.byRecipe.has(a.id) - eaten.byRecipe.has(b.id)) || stars(b) - stars(a)));
+        if (list.length < 3) continue;
         parts.push(h('section', { class: 'shelf' },
           h('h2', { class: 'shelf-title' }, `${sh.emoji} ${sh.title}`),
           h('div', { class: 'carousel' }, list.map((r) => foodTile(r, ctx, eaten, ratings, { wide: true })))));
@@ -323,6 +367,27 @@ async function renderRecipes(el, ctx) {
     box.replaceChildren(...parts);
   }
   draw();
+}
+
+/** Antippbare Vorschläge: zuletzt Gekauftes und Haushalts-Klassiker. */
+async function quickPicks(cart, ctx) {
+  const on = new Set(cart.extra.map((x) => x.text.toLowerCase()));
+  const recent = (await recentExtras(cart.extra)).slice(0, 8);
+  const rk = new Set(recent.map((t) => t.toLowerCase()));
+  const base = QUICK_EXTRAS.filter(([, t]) => !on.has(t.toLowerCase()) && !rk.has(t.toLowerCase()));
+  const shownBase = quickOpen ? base : base.slice(0, Math.max(0, 10 - recent.length));
+  const pick = (label, text) => h('button', {
+    type: 'button', class: 'chip quick-chip',
+    onclick: async (e) => { e.currentTarget.disabled = true; await addExtras(text); toast(`${text} hinzugefügt`); ctx.refresh(); },
+  }, label);
+  if (!recent.length && !base.length) return null;
+  return h('div', { class: 'quick-extras' },
+    h('div', { class: 'small muted quick-head' }, 'Schnell dazu – antippen:'),
+    h('div', { class: 'chips' },
+      recent.map((t) => pick(`↺ ${t}`, t)),
+      shownBase.map(([e, t]) => pick(`${e} ${t}`, t)),
+      base.length > shownBase.length || quickOpen
+        ? h('button', { type: 'button', class: 'chip link-chip', onclick: () => { quickOpen = !quickOpen; ctx.refresh(); } }, quickOpen ? 'Weniger' : `+${base.length - shownBase.length} mehr`) : null));
 }
 
 async function renderShopping(el, ctx) {
@@ -349,7 +414,8 @@ async function renderShopping(el, ctx) {
         h('button', { type: 'button', class: 'icon-btn small', 'aria-label': 'Entfernen', onclick: async (e) => { e.preventDefault(); await removeExtra(x); ctx.refresh(); } }, icon('trash', 18)));
       cb.addEventListener('change', async () => { row.classList.toggle('done', cb.checked); await setChecked(x.zid, cb.checked); });
       return row;
-    })) : h('p', { class: 'small muted' }, 'Was nicht im Rezept steht – Komma trennt mehrere Einträge. Wird mit geteilt.'));
+    })) : h('p', { class: 'small muted' }, 'Was nicht im Rezept steht – Komma trennt mehrere Einträge. Wird mit geteilt.'),
+    await quickPicks(cart, ctx));
 
   if (!cart.recipes.length && !cart.extra.length) {
     el.append(own, card(null, {}, emptyState('Oder öffne ein Rezept und tippe „Einkaufsliste“.', h('a', { class: 'btn btn-primary', href: '#/kochen' }, 'Zu den Rezepten'))));
