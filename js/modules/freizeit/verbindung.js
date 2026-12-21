@@ -25,6 +25,7 @@ const POLL_MS = 15 * 1000;
 const POLL_HIDDEN_MS = 30 * 1000;      // im Hintergrund seltener – solange der Browser Mathub laufen lässt
 const CHUNK = 3600;                     // ntfy: Nachricht max. 4 KB
 const RESYNC_MS = 11 * 3600 * 1000;     // länger weg → kompletten Stand schicken
+const ZETTEL_PUFFER_MS = 30 * 864e5;   // Sicherheitsabstand, falls ein Abgleich verloren ging
 
 // ---------- Zustand ----------
 export async function connection() { return kv.get('verbindung', null); }
@@ -132,7 +133,7 @@ async function poll() {
   const { topic, key } = await keys(c.secret);
   const lines = await fetchMessages(topic, c.lastId || '12h');
   let changed = 0; let lastId = c.lastId; const from = new Set();
-  let wantsFull = false; const news = [];
+  let wantsFull = false; let seit = Infinity; const news = [];
   for (const m of lines) {
     lastId = m.id;
     const msg = await assemble(m, key, partial);
@@ -140,7 +141,7 @@ async function poll() {
     const partners = { ...((await connection())?.partners || {}) };
     if (msg.name) partners[msg.device] = msg.name;
     await saveConnection({ partners });
-    if (msg.type === 'hallo') wantsFull = true;
+    if (msg.type === 'hallo') { wantsFull = true; seit = Math.min(seit, msg.seit || 0); }
     if (msg.payload) {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') news.push(...await describe(msg.payload, msg.name).catch(() => []));
       const r = await importPayload(msg.payload);
@@ -150,19 +151,19 @@ async function poll() {
   await saveConnection({ lastId, lastPollAt: Date.now(), lastError: null });
   if (lastId) await kv.set('notify:lastId', lastId);    // Gesehenes nicht noch einmal aus dem Hintergrund melden
   if (news.length) await notifyLines(news).catch(() => {});
-  if (wantsFull) await sendState({ full: true });
+  if (wantsFull) await sendState({ full: true, seit });
   if (changed) toast(`Neu von ${[...from].join(', ')}: ${changed} ${changed === 1 ? 'Änderung' : 'Änderungen'}`, { duration: 3500 });
   return changed;
 }
 
-/** Eigene Änderungen (oder alles) senden. */
-async function sendState({ full = false, hallo = false } = {}) {
+/** Eigene Änderungen (oder alles) senden. seit: wann das andere Handy zuletzt da war – ältere Zettel hat es schon. */
+async function sendState({ full = false, hallo = false, seit = 0 } = {}) {
   const c = await connection();
   if (!c?.secret) return;
-  const payload = await buildPayload({ since: full ? 0 : (c.lastSentAt || 0) });
+  const payload = await buildPayload({ since: full ? 0 : (c.lastSentAt || 0), zettelSince: full && seit ? seit - ZETTEL_PUFFER_MS : 0 });
   const count = payload.films.length + Object.values(payload.items).reduce((a, l) => a + l.length, 0) + Object.keys(payload.shared).length;
   if (!count && !hallo) return;
-  await send({ v: 1, device: c.deviceId, name: me(), type: hallo ? 'hallo' : full ? 'voll' : 'neu', payload: count ? payload : null, info: count ? summarize(payload) : '' });
+  await send({ v: 1, device: c.deviceId, name: me(), ...(hallo ? { seit } : {}), type: hallo ? 'hallo' : full ? 'voll' : 'neu', payload: count ? payload : null, info: count ? summarize(payload) : '' });
   await saveConnection({ lastSentAt: payload.at });
 }
 
@@ -176,7 +177,7 @@ export function syncNow() {
     try {
       const away = !c.lastPollAt || Date.now() - c.lastPollAt > RESYNC_MS;
       await poll();
-      if (away) await sendState({ full: true, hallo: true });   // lange weg: alles schicken, die anderen um ihren Stand bitten
+      if (away) await sendState({ full: true, hallo: true, seit: c.lastPollAt || 0 });   // lange weg: alles schicken, die anderen um ihren Stand bitten
       else await sendState();
     } catch (err) {
       await saveConnection({ lastError: err instanceof TypeError ? 'offline' : String(err.message || err) });

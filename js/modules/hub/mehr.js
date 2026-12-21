@@ -12,6 +12,7 @@ import { recipeImage } from '../fitness/kochen.js';
 import { eatenIndex } from '../fitness/rezept-log.js';
 
 const LINKS = [
+  ['#/zettelglas', 'heart', 'Zettelglas', 'Alle Sätze von eurer Pinnwand zum Wiederlesen'],
   ['#/unternehmungen', 'star', 'Unternehmungen', 'Ausflüge, Date-Ideen & neue Hobbys – merken, machen, bewerten'],
   ['#/rueckblick', 'calendar', 'Jahresrückblick', 'Euer Jahr in Filmen, Essen und Erlebnissen'],
   ['#/bestenliste', 'trophy', 'Bestenliste & Auswertungen', 'Eure Lieblingsfilme und -rezepte, wer strenger bewertet, was am häufigsten gekocht wird'],

@@ -21,7 +21,7 @@ js/core/
 js/modules/
   index.js      ← hier werden Bereiche und Module eingebunden
   hub/          home (Begrüßung, „Heute“-Board aus homeToday() der Module, Zitat), unternehmungen (Liste Ausflüge/Ideen, items kind `unternehmung`),
-                rueckblick (Jahresrückblick, liest nur), mehr (Reiter „Mehr“: Bestenliste & Auswertungen aus den Bewertungen, Links), home (Startseite mit Begrüßung & Spruch), home-quotes, benachrichtigung (Neues vom gekoppelten Handy melden: im Hintergrund über den Abgleich, bei geschlossener App per Periodic Background Sync im Service Worker → `verbindung.peekNew`), pinnwand (oben auf der Startseite, Zettel in Handschrift `fonts/caveat.woff2`; eine geteilte Nachricht pro Person, items kind `notiz`, id `notiz:u:<name>`), settings (inkl. Design)
+                rueckblick (Jahresrückblick, liest nur), mehr (Reiter „Mehr“: Bestenliste & Auswertungen aus den Bewertungen, Links), home (Startseite mit Begrüßung & Spruch), home-quotes, benachrichtigung (Neues vom gekoppelten Handy melden: im Hintergrund über den Abgleich, bei geschlossener App per Periodic Background Sync im Service Worker → `verbindung.peekNew`), pinnwand (oben auf der Startseite, Zettel in Handschrift `fonts/caveat.woff2`; eine geteilte Nachricht pro Person, items kind `notiz`, id `notiz:u:<name>`), zettel-store + zettelglas (alle früheren Zettel, Seite `#/zettelglas`, ab und zu einer auf der Startseite), settings (inkl. Design)
   fitness/      Bereich „Kochen“ (Ordnername historisch): kochen (Rezeptliste wie Filme, Einkaufsliste), kochmodus,
                 food-data (Zutaten & Rezepte; angezeigt nur vegane), rezept-bild (gezeichnete Rezeptbilder aus den Zutaten),
                 rezept-log (gegessen), ratings (Bewertungen), rezept-wahl + matchen (Rezept-Matching, items kind `rezeptwahl`) – gegessen, Bewertungen & Einkaufsliste werden geteilt
@@ -58,6 +58,7 @@ Aktuelle Typen:
 | `supplements` (1/Tag) — **nicht mehr genutzt** seit 0.13.0 | `{taken:{itemId: Zeitstempel}}` |
 | item `supplement` — **nicht mehr genutzt** seit 0.13.0 | `{catalogId?, name, dose, slot, days[0–6], mode:'plan'|'bedarf'}` |
 | item `rating` | `{id:'rating:<key>@<person>', key, user, name, score 1–10, date, updatedBy, deleted?}` – eine Bewertung pro Person; key = `rezept:<id>` oder `film:<filmId>`; Person = normalisierter Profilname; wird geteilt |
+| item `zettel` | `{id:'zettel:<person>:<createdAt>', text, author, updatedBy, deleted?}` – Zettelglas: jeder je angepinnte Satz; feste id, beide Handys legen denselben Datensatz an (`zettel-store.js`); wird geteilt, beim kompletten Stand nur ab der letzten Anwesenheit des anderen Handys minus 30 Tage |
 | item `rezeptwahl` | `{id:'rezeptwahl:<rezeptId>@<person>', recipeId, user, name, vote: 1\|-1, updatedBy, deleted?}` – Rezept-Matching; Match = ≥2 Personen wollen, niemand lehnt ab; wird geteilt |
 | item `unternehmung` | `{id:'unternehmung:<zufall>' oder 'unternehmung:idee-<schlüssel>', title, emoji, cat, note?, done, doneAt?, updatedBy, deleted?}` – Bewertungen mit key `unternehmung:<id>`; wird geteilt |
 | item `gegessen` | `{id:'gegessen:<datum>:<rezeptId>', recipeId, date, slot?, updatedBy, deleted?}` – wird geteilt |
@@ -99,7 +100,7 @@ registerModule({
   loadData(from, to) { return … },                     // Zusatzdaten außerhalb von entries → data.ext[id] (async ok)
   launch() {},                                          // beim Start vor dem Router (z. B. geteilter WhatsApp-Link)
   homeCard() { return card(…) },                        // Karte auf der Startseite (async ok, lädt im Hintergrund)
-  homeFirst() { return element },                        // ganz oben, noch vor dem „Heute“-Board (nur die Pinnwand)
+  homeFirst() { return element },                        // ganz oben, noch vor dem „Heute“-Board (Pinnwand, Zettelglas-Erinnerung)
   homeTop() { return card(…) },                         // Karte direkt unter der Begrüßung (z. B. „Eure Nummer 1“ in mehr.js)
   homeToday() { return {order, kicker, title, sub, href, pic?, emoji?} },  // Kachel im „Heute“-Board der Startseite (Film, Essen, Unternehmung)
 });

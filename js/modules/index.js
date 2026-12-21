@@ -12,6 +12,7 @@ registerArea({ id: 'hub', title: 'Allgemein', icon: 'home', order: 90 });
 import './hub/home.js';
 import './hub/settings.js';
 import './hub/pinnwand.js';
+import './hub/zettelglas.js';
 
 // Filme
 import './freizeit/filme.js';

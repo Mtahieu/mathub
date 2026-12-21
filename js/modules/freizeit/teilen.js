@@ -66,13 +66,14 @@ async function decode(code) {
 // ---------- Paket bauen ----------
 const ts = (r) => Number(r?.updatedAt) || 0;
 
-export async function buildPayload({ since = 0 } = {}) {
+/** zettelSince: beim kompletten Stand nur Zettel ab hier mitschicken (das Zettelglas wächst über Jahre). */
+export async function buildPayload({ since = 0, zettelSince = 0 } = {}) {
   await seedOnce();
   const newer = (r) => ts(r) > since;
   const films = (await allFilms({ withDeleted: true })).filter(newer);
   const extra = {};
   for (const kind of EXTRA_SYNC_KINDS) {
-    const list = (await items.all(kind)).filter(newer);
+    const list = (await items.all(kind)).filter((r) => newer(r) && (kind !== 'zettel' || ts(r) > zettelSince));
     if (list.length) extra[kind] = list;
   }
   const shared = {};
@@ -88,6 +89,7 @@ export function summarize(p) {
   if (g) parts.push(`${g}× gegessen`);
   if (p.items.einkauf?.length) parts.push('Einkaufsliste');
   if (p.items.notiz?.length) parts.push('Pinnwand');
+  else if (p.items.zettel?.length) parts.push('Zettelglas');
   if (p.items.rezeptwahl?.length) parts.push('Rezept-Matching');
   if (p.items.unternehmung?.length) parts.push('Unternehmungen');
   if (p.shared['filme:heute']) parts.push('Film für heute Abend');

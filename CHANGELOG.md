@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.0 – 2026-12-21
+
+- **Zettelglas:** Kein Satz geht mehr verloren. Löst ein neuer Zettel den alten auf der Pinnwand ab, wandert der alte ins Zettelglas (Link unter der Pinnwand oder Mehr → Zettelglas). Das Glas füllt sich mit gefalteten Zetteln in euren Farben; antippen zieht zufällig einen heraus. Darunter stehen alle Zettel nach Monaten.
+- **Wiedersehen auf der Startseite:** Etwa jeden dritten Tag taucht ein mindestens eine Woche alter Zettel der anderen Person wieder auf – und genau ein Jahr später garantiert.
+- ✕ auf der Pinnwand nimmt einen Zettel nur ab, er bleibt im Glas. Eigene lassen sich dabei gleich „Ganz löschen“, sonst im Zettelglas. Löschen gilt auf beiden Handys.
+- Das Zettelglas wird automatisch abgeglichen; ein neu gekoppeltes Handy bekommt alle Zettel.
+
 ## 0.34.0 – 2026-12-21
 
 - **Pinnwand ganz oben:** Sie steht jetzt direkt unter der Begrüßung, noch vor dem „Heute“-Board – für kurze, selbst geschriebene Sätze, mit denen ihr euch eine Freude macht.
