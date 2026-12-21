@@ -21,7 +21,7 @@ js/core/
 js/modules/
   index.js      ← hier werden Bereiche und Module eingebunden
   hub/          home (Begrüßung, „Heute“-Board aus homeToday() der Module, Zitat), unternehmungen (Liste Ausflüge/Ideen, items kind `unternehmung`),
-                rueckblick (Jahresrückblick, liest nur), mehr (Reiter „Mehr“: Bestenliste & Auswertungen aus den Bewertungen, Links), home (Startseite mit Begrüßung & Spruch), home-quotes, benachrichtigung (Neues vom gekoppelten Handy melden: im Hintergrund über den Abgleich, bei geschlossener App per Periodic Background Sync im Service Worker → `verbindung.peekNew`), pinnwand (eine geteilte Nachricht pro Person, items kind `notiz`, id `notiz:u:<name>`), settings (inkl. Design)
+                rueckblick (Jahresrückblick, liest nur), mehr (Reiter „Mehr“: Bestenliste & Auswertungen aus den Bewertungen, Links), home (Startseite mit Begrüßung & Spruch), home-quotes, benachrichtigung (Neues vom gekoppelten Handy melden: im Hintergrund über den Abgleich, bei geschlossener App per Periodic Background Sync im Service Worker → `verbindung.peekNew`), pinnwand (oben auf der Startseite, Zettel in Handschrift `fonts/caveat.woff2`; eine geteilte Nachricht pro Person, items kind `notiz`, id `notiz:u:<name>`), settings (inkl. Design)
   fitness/      Bereich „Kochen“ (Ordnername historisch): kochen (Rezeptliste wie Filme, Einkaufsliste), kochmodus,
                 food-data (Zutaten & Rezepte; angezeigt nur vegane), rezept-bild (gezeichnete Rezeptbilder aus den Zutaten),
                 rezept-log (gegessen), ratings (Bewertungen), rezept-wahl + matchen (Rezept-Matching, items kind `rezeptwahl`) – gegessen, Bewertungen & Einkaufsliste werden geteilt
@@ -99,6 +99,7 @@ registerModule({
   loadData(from, to) { return … },                     // Zusatzdaten außerhalb von entries → data.ext[id] (async ok)
   launch() {},                                          // beim Start vor dem Router (z. B. geteilter WhatsApp-Link)
   homeCard() { return card(…) },                        // Karte auf der Startseite (async ok, lädt im Hintergrund)
+  homeFirst() { return element },                        // ganz oben, noch vor dem „Heute“-Board (nur die Pinnwand)
   homeTop() { return card(…) },                         // Karte direkt unter der Begrüßung (z. B. „Eure Nummer 1“ in mehr.js)
   homeToday() { return {order, kicker, title, sub, href, pic?, emoji?} },  // Kachel im „Heute“-Board der Startseite (Film, Essen, Unternehmung)
 });

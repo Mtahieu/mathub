@@ -33,7 +33,7 @@ if (swVersion !== appVersion) fail(`Version unterschiedlich: sw.js ${swVersion} 
 const precacheBlock = sw.match(/const PRECACHE = \[([\s\S]*?)\];/)?.[1] || '';
 const precache = new Set([...precacheBlock.matchAll(/'\.\/([^']*)'/g)].map((m) => m[1]));
 const shipped = [
-  ...jsFiles, ...walk(join(root, 'css')), ...walk(join(root, 'icons')),
+  ...jsFiles, ...walk(join(root, 'css')), ...walk(join(root, 'icons')), ...walk(join(root, 'fonts')).filter((f) => !f.endsWith('.txt')),
   join(root, 'index.html'), join(root, 'manifest.webmanifest'),
 ].map((f) => relative(root, f));
 for (const f of shipped) if (!precache.has(f)) fail(`Nicht im Offline-Cache (sw.js PRECACHE): ${f}`);

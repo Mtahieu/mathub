@@ -1,4 +1,4 @@
-// Startseite: kurze Begrüßung, „Heute“-Board (Film, Essen, Unternehmung – Kacheln der Module über homeToday()),
+// Startseite: kurze Begrüßung, Pinnwand (homeFirst), „Heute“-Board (Film, Essen, Unternehmung – Kacheln der Module über homeToday()),
 // darunter Karten der Module (homeTop / homeCard) und zum Schluss ein Film-Zitat, das bei jedem App-Start wechselt.
 // Einstellungen gibt es unter „Mehr“.
 
@@ -67,10 +67,12 @@ async function render(el) {
     h('div', { class: 'eyebrow' }, dateLine()),
     h('h1', { class: 'home-greet' }, greeting()),
     h('p', { class: 'home-sub' }, subline())));
+  // Ganz oben (homeFirst): die Pinnwand
+  for (const m of getModules()) if (m.homeFirst) slot(el, m.homeFirst());
   slot(el, todayBoard());
   // Gleich unter dem Board (homeTop), z. B. Rückblick-Hinweis und „Eure Nummer 1“
   for (const m of getModules()) if (m.homeTop) slot(el, m.homeTop());
-  // Karten der Module (homeCard), z. B. Pinnwand und „Heute in Karlsruhe“ – laden im Hintergrund
+  // Karten der Module (homeCard), z. B. „Heute in Karlsruhe“ – laden im Hintergrund
   for (const m of getModules()) if (m.homeCard) slot(el, m.homeCard());
   // Zitat als ruhiger Abschluss (lädt nicht nach – steht immer ganz unten)
   const quote = h('figure', { class: 'home-quote' },

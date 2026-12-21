@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.0 – 2026-12-21
+
+- **Pinnwand ganz oben:** Sie steht jetzt direkt unter der Begrüßung, noch vor dem „Heute“-Board – für kurze, selbst geschriebene Sätze, mit denen ihr euch eine Freude macht.
+- **Neuer Look:** Papierzettel mit Klebestreifen in Handschrift, leicht schräg angepinnt. Der Zettel der anderen Person steht groß oben, deiner kleiner darunter; jede*r hat eine eigene Farbe. Kurze Sätze werden größer geschrieben, neue Zettel tragen „Neu für dich“.
+- **Schreiben direkt auf dem Zettel:** Antippen und losschreiben. Als Denkanstoß steht dort jeden Tag eine andere Frage („Worauf freust du dich mit mir?“) – fertige Sätze gibt es bewusst nicht. Ein angefangener Satz bleibt beim Wechsel in einen anderen Reiter erhalten.
+- Module können mit `homeFirst` etwas ganz oben auf der Startseite zeigen. Schrift „Caveat“ (SIL Open Font License) liegt in `fonts/` und funktioniert offline.
+
 ## 0.33.0 – 2026-12-17
 
 - **Jahresrückblick „Euer 2026“** (Mehr → Jahresrückblick, im Dezember und Januar auch auf der Startseite): bunte Folien zum Durchscrollen – gesehene Filme mit Stunden auf dem Sofa und Monatsbalken, Film des Jahres, gekochte Essen und Dauerbrenner, Gericht des Jahres, Unternehmungen, wer großzügiger bewertet und euer größter Streitfall. Mit „Rückblick teilen“. Ältere Jahre über die Pfeile oben.
