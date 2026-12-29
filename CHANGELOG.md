@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.1 – 2026-12-29
+
+- **Behoben:** Senden konnte in manchen Browsern mit „Gerade offline“ abbrechen.
+
 ## 0.36.0 – 2026-12-29
 
 - **Sync-Knopf** auf der Startseite oben rechts: Ein Tipp holt den kompletten Stand vom anderen Handy – auch wenn Mathub dort gerade zu ist. Der Punkt am Knopf ist grün, wenn beide Handys nachweislich gleich sind (Prüfsumme), sonst orange. Mehr dazu unter „Handys verbinden“: Stand, letzte Anwesenheit und App-Version des anderen Handys.

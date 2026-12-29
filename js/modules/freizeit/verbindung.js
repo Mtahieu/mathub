@@ -102,7 +102,7 @@ async function open(text, key) {
 // ---------- ntfy ----------
 const timeout = () => (AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {});
 async function publish(topic, body, params) {
-  const res = await fetch(`${NTFY}/${topic}${params ? '?' + new URLSearchParams(params) : ''}`, { method: 'POST', body, keepalive: true, ...timeout() });
+  const res = await fetch(`${NTFY}/${topic}${params ? '?' + new URLSearchParams(params) : ''}`, { method: 'POST', body, ...timeout() });
   if (!res.ok) throw new Error(`ntfy ${res.status}`);
 }
 
