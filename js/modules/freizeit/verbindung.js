@@ -100,9 +100,13 @@ async function open(text, key) {
 }
 
 // ---------- ntfy ----------
-const timeout = () => (AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {});
+/** fetch mit Zeitlimit; Netzfehler werden als solche gekennzeichnet (offline = nichts kam durch). */
+async function request(url, opts, what) {
+  try { return await fetch(url, { ...opts, ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {}) }); }
+  catch (err) { throw Object.assign(new Error(`offline: ${what} (${err.message || err.name})`), { offline: true }); }
+}
 async function publish(topic, body, params) {
-  const res = await fetch(`${NTFY}/${topic}${params ? '?' + new URLSearchParams(params) : ''}`, { method: 'POST', body, ...timeout() });
+  const res = await request(`${NTFY}/${topic}${params ? '?' + new URLSearchParams(params) : ''}`, { method: 'POST', body }, 'Senden');
   if (!res.ok) throw new Error(`ntfy ${res.status}`);
 }
 
@@ -123,7 +127,7 @@ async function send(msg, { slot } = {}) {
 }
 
 async function fetchMessages(topic, since, { deep = false } = {}) {
-  const res = await fetch(`${NTFY}/${topic}/json?poll=1&since=${encodeURIComponent(since)}${deep ? '&sched=1' : ''}`, timeout());
+  const res = await request(`${NTFY}/${topic}/json?poll=1&since=${encodeURIComponent(since)}${deep ? '&sched=1' : ''}`, {}, 'Empfangen');
   if (!res.ok) throw new Error(`ntfy ${res.status}`);
   return (await res.text()).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((m) => m?.event === 'message');
 }
@@ -305,16 +309,16 @@ async function cycle({ deep = false, manual = false, store = false, quick = fals
     const due = age > ABLAGE_DAYS * DAY || (c.ablage?.stand !== c.announced && age > ABLAGE_GAP_MS && Date.now() - lastChange > MIN);
     // Klappt das Ablegen nicht, läuft der direkte Abgleich trotzdem weiter (nächster Versuch frühestens in 30 Min.)
     if ((store || due) && !(Date.now() - c.ablageFail < 30 * MIN)) {
-      try { await deposit(); } catch (err) { console.warn('Ablage:', err); if (!(err instanceof TypeError)) await saveConnection({ ablageFail: Date.now() }); }
+      try { await deposit(); } catch (err) { console.warn('Ablage:', err); if (!err.offline) await saveConnection({ ablageFail: Date.now() }); }
     }
   } catch (err) {
-    error = err instanceof TypeError || err?.name === 'TimeoutError' ? 'offline' : String(err.message || err);
+    error = String(err.message || err);
     console.warn('Abgleich:', err);
   }
   c = await connection();
   if (c?.secret) {
     // Dienst überlastet → Pausen verdoppeln (30 s … 15 Min.), statt ihn weiter zu belasten
-    const fails = error && error !== 'offline' ? (c.fails || 0) + 1 : 0;
+    const fails = error && !error.startsWith('offline') ? (c.fails || 0) + 1 : 0;
     await saveConnection({ lastError: error, fails, pauseUntil: fails ? Date.now() + Math.min(15 * MIN, 15000 * 2 ** fails) : 0 });
   }
   if (res.changed && !manual) toast(`Neu von ${[...res.from].join(', ')}: ${res.changed} ${res.changed === 1 ? 'Änderung' : 'Änderungen'}`, { duration: 3500 });
@@ -447,12 +451,12 @@ async function launch() {
 async function sendFull() {
   return queue(async () => {
     try { await sendState({ full: true }); await deposit(); return {}; }
-    catch (err) { return { error: err instanceof TypeError ? 'offline' : String(err.message || err) }; }
+    catch (err) { return { error: String(err.message || err) }; }
   });
 }
 
 // ---------- Seite ----------
-export const errorText = (e) => (e === 'offline' ? 'Gerade offline' : /429/.test(e) ? 'Der Nachrichtendienst ist gerade ausgelastet – gleich nochmal' : e);
+export const errorText = (e) => (e.startsWith('offline') ? 'Gerade offline' : /429/.test(e) ? 'Der Nachrichtendienst ist gerade ausgelastet – gleich nochmal' : e);
 
 /** [CSS-Klasse, Überschrift, Erklärung] zum Abgleich-Zustand. */
 export function statusText(st) {
@@ -493,7 +497,8 @@ async function render(el, ctx) {
         h('div', null, h('span', { class: 'muted' }, 'Zuletzt nachgesehen'), h('span', null, ago(c.lastPollAt))),
         st.peers.map((p) => h('div', null, h('span', { class: 'muted' }, `${p.name || 'Anderes Handy'} war da`), h('span', null, `${ago(p.seen)}${p.app ? ` · v${p.app}` : ''}`))),
         h('div', null, h('span', { class: 'muted' }, 'Version auf diesem Handy'), h('span', null, `v${APP_VERSION}`)),
-        c.lastError ? h('div', null, h('span', { class: 'muted' }, 'Hinweis'), h('span', null, errorText(c.lastError))) : null),
+        c.lastError ? h('div', null, h('span', { class: 'muted' }, 'Hinweis'), h('span', null, errorText(c.lastError))) : null,
+        /^offline: /.test(c.lastError || '') ? h('div', null, h('span', { class: 'muted' }, 'Einzelheiten'), h('span', null, c.lastError.slice(9))) : null),
       st.sameName ? h('div', { class: 'banner small' }, icon('info'), h('span', null, `Beide Handys heißen „${me()}“. Bewertungen und Zettel zählen dann als eine Person – gib einem Handy unter Einstellungen → Profil einen anderen Namen.`)) : null,
       h('div', { class: 'btn-row' },
         h('button', { class: 'btn btn-primary', onclick: async (e) => { await runSync(e.currentTarget); ctx.refresh(); } }, icon('refresh', 16), ' Stand holen'),

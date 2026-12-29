@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.2 – 2026-12-29
+
+- Klappt der Abgleich gerade nicht, steht unter „Handys verbinden“ jetzt genauer, woran es liegt.
+
 ## 0.36.1 – 2026-12-29
 
 - **Behoben:** Senden konnte in manchen Browsern mit „Gerade offline“ abbrechen.
