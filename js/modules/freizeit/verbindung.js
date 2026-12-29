@@ -610,7 +610,7 @@ async function render(el, ctx) {
     const draw = async () => {
       if (box.querySelector('.syncing')) { clearTimeout(timer); timer = setTimeout(draw, 600); return; }   // Drehsymbol nicht abbrechen
       const x = await stateCard();
-      if (x) box.replaceChildren(x);
+      if (x && box.firstElementChild?.outerHTML !== x.outerHTML) box.replaceChildren(x);   // nur bei Änderung – sonst ginge ein Tippen ins Leere
     };
     await draw();
     // Karte bleibt aktuell; solange noch niemand da ist, öfter nachsehen (höchstens 3 Min.)

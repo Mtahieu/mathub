@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1 – 2026-12-29
+
+- Knöpfe unter „Handys verbinden“ reagieren zuverlässig, auch während Mathub nach dem anderen Handy sucht.
+
 ## 0.38.0 – 2026-12-29
 
 - **Der Abgleich läuft wieder.** Der bisherige Nachrichtendienst ntfy.sh nimmt seit dem 16. Dezember 2026 wegen Missbrauchs keine Nachrichten von Webseiten mehr an – deshalb kam auf dem anderen Handy nichts mehr an. Mathub nutzt jetzt drei öffentliche Server in Deutschland (adminforge.de, envs.net, mzte.de), weiterhin ohne Konto und Ende-zu-Ende verschlüsselt.
