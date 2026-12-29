@@ -1,8 +1,14 @@
 # Changelog
 
+## 0.38.0 – 2026-12-29
+
+- **Der Abgleich läuft wieder.** Der bisherige Nachrichtendienst ntfy.sh nimmt seit dem 16. Dezember 2026 wegen Missbrauchs keine Nachrichten von Webseiten mehr an – deshalb kam auf dem anderen Handy nichts mehr an. Mathub nutzt jetzt drei öffentliche Server in Deutschland (adminforge.de, envs.net, mzte.de), weiterhin ohne Konto und Ende-zu-Ende verschlüsselt.
+- **Ausfallsicher:** Jede Nachricht liegt auf zwei Servern, der dritte springt ein. Fällt einer aus, merkt ihr nichts davon.
+- „Verbindung prüfen“ testet jeden Server einzeln.
+- Neu koppeln ist nicht nötig. Beide Handys brauchen diese Version.
+
 ## 0.37.0 – 2026-12-29
 
-- **Behoben: „Gerade offline“, obwohl das Handy online ist.** Das normale Senden an den Nachrichtendienst wurde blockiert. Mathub nutzt dann automatisch einen zweiten Weg.
 - **„Verbinden“ aktualisiert sich selbst:** Sobald das andere Handy da ist, steht dort „Verbunden mit …“ – ohne Neuladen.
 - **Kennung:** Vier Zeichen unter „Handys verbinden“. Nur wenn sie auf beiden Handys gleich ist, sind sie miteinander gekoppelt.
 - **Verbindung prüfen:** Testet Empfangen, Senden und euren Kanal und zeigt, woran es hakt. „Details“ in der Meldung öffnet das direkt.

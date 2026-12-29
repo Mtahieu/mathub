@@ -2,8 +2,11 @@
 //
 // Koppeln: Handy A erzeugt ein Geheimnis (32 Zufallsbytes) und zeigt es als QR-Code/Link (#/koppeln?k=…).
 // Handy B scannt ihn → beide kennen das Geheimnis. Daraus entstehen
-//   • ein geheimer Kanal auf ntfy.sh (öffentlicher, quelloffener Nachrichtendienst ohne Anmeldung)
-//   • ein AES-GCM-Schlüssel – ntfy (und alle anderen) sehen nur verschlüsselten Datensalat.
+//   • ein geheimer Kanal auf öffentlichen ntfy-Servern (quelloffener Nachrichtendienst ohne Anmeldung)
+//   • ein AES-GCM-Schlüssel – die Server (und alle anderen) sehen nur verschlüsselten Datensalat.
+// Nicht ntfy.sh selbst: Das nimmt seit 16.12.2026 keine Nachrichten von Webseiten mehr an (Missbrauch, 403 ohne CORS →
+// „Failed to fetch“). Gemeinschafts-Server aus der offiziellen Liste (docs.ntfy.sh/integrations) sind davon nicht betroffen.
+// Gesendet wird an zwei Server gleichzeitig, der dritte springt ein; gelesen wird überall. Doppeltes fällt über die Nachrichten-id weg.
 //
 // Drei Wege, damit beide Handys denselben Stand haben:
 //   1. Sofort: Nach jeder Änderung gehen die Datensätze raus, die der Kanal noch nicht kennt (kv 'verbindung:gesendet').
@@ -14,9 +17,9 @@
 //      da sind, tauschen die Handys von selbst den kompletten Stand aus. Der Sync-Knopf (sync-knopf.js) macht das sofort.
 //
 // kv 'verbindung' {secret, deviceId, partners:{deviceId: name}, geraete:{deviceId:{name, app, stand, nr, seen}}, app, nr,
-//                  lastId, lastPollAt, lastDeepAt, lastSentAt, lastError, pauseUntil, fails,
+//                  lastIds:{server: id}, lastPollAt, lastDeepAt, lastSentAt, lastError, pauseUntil, fails,
 //                  hallo (Stand der anderen anfragen), owes:{seit} (uns wurde gefragt), announced, ablage:{stand, at, slot}, ablageFail, askedAt, retry,
-//                  way:{name, at} (gemerkter Sendeweg), joining, alt:{secret, at} (beide haben sich gegenseitig gescannt)}
+//                  joining, alt:{secret, at} (beide haben sich gegenseitig gescannt)}
 // kv 'verbindung:gesendet' {datensatzId: Prüfsumme} · kv 'verbindung:gelesen' {nachrichtenId: Zeit}
 
 import { registerModule } from '../../core/registry.js';
@@ -32,12 +35,13 @@ import { qrSvg } from './qr.js';
 import { describe, notifyLines } from '../hub/benachrichtigung.js';
 import { runSync } from './sync-knopf.js';
 
-const NTFY = 'https://ntfy.sh';
+const HOSTS = ['ntfy.adminforge.de', 'ntfy.envs.net', 'ntfy.mzte.de'];   // alle in Deutschland
+const COPIES = 2;                      // auf so vielen Servern liegt jede Nachricht
 const MIN = 60 * 1000; const DAY = 864e5;
 const POLL_MS = 15 * 1000;
 const POLL_HIDDEN_MS = 30 * 1000;      // im Hintergrund seltener – solange der Browser Mathub laufen lässt
 const DEEP_MS = 5 * MIN;               // so oft auch in die Ablage schauen
-const SEND_GAP_MS = 10 * 1000;         // bei vielen Änderungen hintereinander bündeln (ntfy: 250 Nachrichten am Tag)
+const SEND_GAP_MS = 10 * 1000;         // bei vielen Änderungen hintereinander bündeln (öffentliche Server schonen)
 const ABLAGE_GAP_MS = 3 * MIN;         // Ablage, solange die App offen ist
 const CHUNK = 3600;                    // ntfy: Nachricht max. 4 KB
 const RESYNC_MS = 11 * 3600 * 1000;    // Gegenüber mit App vor 0.36: länger weg → kompletten Stand schicken
@@ -100,27 +104,38 @@ async function open(text, key) {
 }
 
 // ---------- ntfy ----------
-/** fetch mit Zeitlimit; Netzfehler werden als solche gekennzeichnet (offline = nichts kam durch). */
-async function request(url, opts, what) {
-  try { return await fetch(url, { ...opts, ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {}) }); }
-  catch (err) { throw Object.assign(new Error(`offline: ${what} (${err.message || err.name})`), { offline: true }); }
-}
-/** Zwei Wege zu senden: normal (POST) und als Seitenaufruf (GET …/publish) – falls Browser, Werbeblocker oder Netz POST blockieren. */
-const WAYS = {
-  post: (topic, body, params) => request(`${NTFY}/${topic}${params ? '?' + new URLSearchParams(params) : ''}`, { method: 'POST', body }, 'Senden'),
-  get: (topic, body, params) => request(`${NTFY}/${topic}/publish?${new URLSearchParams({ ...params, message: body })}`, { cache: 'no-store' }, 'Senden auf dem Ersatzweg'),
-};
-async function publish(topic, body, params) {
-  const c = await connection();
-  const first = c?.way?.name === 'get' && Date.now() - c.way.at < DAY ? 'get' : 'post';   // Ersatzweg einen Tag lang merken
+/** Anfrage an einen Server. Antwortet er nicht oder lehnt er ab, wird er 5 Min. übersprungen. */
+const down = new Map();   // Server → bis wann überspringen
+async function request(host, path, opts, what) {
+  const skip = () => down.set(host, Date.now() + 5 * MIN);
   let res;
-  try { res = await WAYS[first](topic, body, params); } catch (err) {
-    if (!err.offline) throw err;
-    const other = first === 'get' ? 'post' : 'get';
-    try { res = await WAYS[other](topic, body, params); } catch { throw err; }
-    if (res.ok) await saveConnection({ way: { name: other, at: Date.now() } });
-  }
-  if (!res.ok) throw new Error(`ntfy ${res.status}`);
+  try { res = await fetch(`https://${host}/${path}`, { ...opts, ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(12000) } : {}) }); }
+  catch (err) { skip(); throw Object.assign(new Error(`offline: ${what} (${host}: ${err.message || err.name})`), { offline: true }); }
+  if (!res.ok) { skip(); throw new Error(`${host} antwortet mit ${res.status}`); }
+  down.delete(host);
+  return res;
+}
+/** Server in Reihenfolge, die gerade übersprungenen zuletzt. */
+const hostsNow = () => [...HOSTS].sort((a, b) => (down.get(a) > Date.now()) - (down.get(b) > Date.now()));
+
+const publishTo = (host, topic, body, params) => request(host, topic + (params ? '?' + new URLSearchParams(params) : ''), { method: 'POST', body }, 'Senden');
+/** Auf alle warten – aber höchstens 4 s länger als auf den ersten Erfolg, damit ein hängender Server nicht bremst. */
+function settle(promises) {
+  return Promise.race([
+    Promise.allSettled(promises),
+    Promise.any(promises).then(() => new Promise((res) => setTimeout(res, 4000)), () => {}),
+  ]);
+}
+/** An zwei Server zugleich senden; klappt es bei einem nicht, springt der nächste ein. Fehler nur, wenn keiner annimmt. */
+async function publish(topic, body, params) {
+  const left = hostsNow(); let ok = 0; let error = null;
+  await settle(Array.from({ length: COPIES }, async () => {
+    while (left.length) {
+      try { await publishTo(left.shift(), topic, body, params); ok++; return; } catch (err) { error ||= err; }
+    }
+    throw error;
+  }));
+  if (!ok) throw error;
 }
 
 /** Nachricht verschlüsselt senden (bei Bedarf in Teile zerlegt). slot: in die Ablage statt sofort. */
@@ -139,38 +154,55 @@ async function send(msg, { slot } = {}) {
   }
 }
 
-async function fetchMessages(topic, since, { deep = false } = {}) {
-  const res = await request(`${NTFY}/${topic}/json?poll=1&since=${encodeURIComponent(since)}${deep ? '&sched=1' : ''}`, {}, 'Empfangen');
-  if (!res.ok) throw new Error(`ntfy ${res.status}`);
+async function fetchFrom(host, topic, since, { deep = false } = {}) {
+  const res = await request(host, `${topic}/json?poll=1&since=${encodeURIComponent(since)}${deep ? '&sched=1' : ''}`, { cache: 'no-store' }, 'Empfangen');
   return (await res.text()).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((m) => m?.event === 'message');
+}
+/** Von allen Servern holen (den Reserve-Server nur bei deep). since: {server: letzte id}. → {server: [Nachrichten]} */
+async function fetchMessages(topic, since, { deep = false } = {}) {
+  const up = HOSTS.filter((host) => !(down.get(host) > Date.now()));
+  const hosts = deep ? (up.length ? up : HOSTS) : hostsNow().slice(0, COPIES);
+  const out = {}; let error = null;
+  await settle(hosts.map((host) => fetchFrom(host, topic, since?.[host] || '12h', { deep })
+    .then((list) => { out[host] = list; }, (err) => { error ||= err; throw err; })));
+  const got = { ...out };   // was jetzt noch nachkommt, holt der nächste Durchgang
+  if (!Object.keys(got).length) throw error;
+  return got;
 }
 
 /**
- * Teile zusammensetzen und entschlüsseln. skip: schon gelesene Nachrichten-ids.
- * → {msgs: [{id, time, msg}], lastId}: lastId rückt nie über eine noch unvollständige Nachricht hinaus,
+ * Teile zusammensetzen (auch über Server hinweg) und entschlüsseln. skip: schon gelesene Nachrichten-ids.
+ * → {msgs: [{id, time, msg}], lastIds}: lastIds rückt nie über eine noch unvollständige Nachricht hinaus,
  *   sonst ginge sie verloren, wenn die App vor dem letzten Teil geschlossen wird.
  */
-async function assemble(list, key, skip = {}) {
-  const store = new Map(); const msgs = []; const live = [];
+async function assemble(lists, key, skip = {}) {
+  const store = new Map(); const msgs = []; const live = {};
   const now = Date.now() / 1000;
-  for (const m of list) {
-    const planned = m.time > now + 3600;   // aus der Ablage – noch nicht zugestellt
-    if (!planned) live.push({ ntfyId: m.id, part: null });
-    const [tag, id, i, n, chunk] = String(m.message || '').split('|');
-    if (tag !== 'm1' || !chunk || skip[id]) continue;
-    const p = store.get(id) || { parts: [], n: Number(n), time: m.time, planned, done: false };
-    p.parts[Number(i)] = chunk; store.set(id, p);
-    if (!planned) live[live.length - 1].part = p;
-    if (p.done || p.parts.filter(Boolean).length < p.n) continue;
-    p.done = true;
-    try { msgs.push({ id, time: planned ? now : m.time, planned, msg: await open(p.parts.join(''), key) }); } catch { /* fremd/defekt → ignorieren */ }
+  for (const [host, list] of Object.entries(lists)) {
+    live[host] = [];
+    for (const m of list) {
+      const planned = m.time > now + 3600;   // aus der Ablage – noch nicht zugestellt
+      const entry = { ntfyId: m.id, part: null };
+      if (!planned) live[host].push(entry);
+      const [tag, id, i, n, chunk] = String(m.message || '').split('|');
+      if (tag !== 'm1' || !chunk || skip[id]) continue;
+      const p = store.get(id) || { parts: [], n: Number(n), time: m.time, planned, done: false };
+      p.parts[Number(i)] = chunk; store.set(id, p); entry.part = p;
+      if (p.done || p.parts.filter(Boolean).length < p.n) continue;
+      p.done = true;
+      try { msgs.push({ id, time: planned ? now : m.time, planned, msg: await open(p.parts.join(''), key) }); } catch { /* fremd/defekt → ignorieren */ }
+    }
   }
-  let lastId = null;
-  for (const l of live) {
-    if (l.part && !l.part.done && now - l.part.time < 15 * 60) break;   // Rest kommt noch (nach 15 Min. aufgeben)
-    lastId = l.ntfyId;
+  const lastIds = {};
+  for (const [host, list] of Object.entries(live)) {
+    for (const l of list) {
+      if (l.part && !l.part.done && now - l.part.time < 15 * 60) break;   // Rest kommt noch (nach 15 Min. aufgeben)
+      lastIds[host] = l.ntfyId;
+    }
   }
-  return { msgs, lastId };
+  // Sofort-Nachrichten vor der Ablage, jeweils nach Zeit – unabhängig vom Server
+  msgs.sort((a, b) => a.planned - b.planned || a.time - b.time);
+  return { msgs, lastIds };
 }
 
 /** Fürs Melden: Neues seit der letzten Meldung nur ansehen, nicht übernehmen (Service Worker, App geschlossen). */
@@ -178,10 +210,11 @@ export async function peekNew() {
   const c = await connection();
   if (!c?.secret) return [];
   const { topic, key } = await keys(c.secret);
-  const { msgs, lastId } = await assemble(await fetchMessages(topic, (await kv.get('notify:lastId', null)) || c.lastId || '12h'), key);
+  const since = { ...c.lastIds, ...(await kv.get('notify:lastIds', {})) };
+  const { msgs, lastIds } = await assemble(await fetchMessages(topic, since), key, await kv.get(GELESEN, {}));
   const lines = [];
   for (const { msg } of msgs) if (msg.device !== c.deviceId && msg.payload) lines.push(...await describe(msg.payload, msg.name).catch(() => []));
-  if (lastId) await kv.set('notify:lastId', lastId);
+  await kv.set('notify:lastIds', { ...since, ...lastIds });
   return lines;
 }
 
@@ -202,7 +235,8 @@ async function receive({ deep = false } = {}) {
   const c = await connection();
   const { topic, key } = await keys(c.secret);
   const read = await kv.get(GELESEN, {});
-  const { msgs, lastId } = await assemble(await fetchMessages(topic, c.lastId || '12h', { deep }), key, read);
+  const { msgs, lastIds } = await assemble(await fetchMessages(topic, c.lastIds, { deep }), key, read);
+  const since = { ...c.lastIds, ...lastIds };
   let changed = 0; const from = new Set(); const news = [];
   const partners = { ...(c.partners || {}) }; const geraete = { ...(c.geraete || {}) };
   const alone = !Object.keys(partners).length;
@@ -228,8 +262,8 @@ async function receive({ deep = false } = {}) {
   }
   if (alone && Object.keys(partners).length) toast(`Verbunden mit ${Object.values(partners).filter(Boolean).join(', ') || 'dem anderen Handy'} 🎉`, { duration: 4000 });
   if (msgs.length) await kv.set(GELESEN, Object.fromEntries(Object.entries(read).filter(([, t]) => t > Date.now() / 1000 - 5 * 86400)));
-  await saveConnection({ partners, geraete, owes, lastPollAt: Date.now(), ...(deep ? { lastDeepAt: Date.now() } : {}), ...(lastId ? { lastId } : {}) });
-  if (lastId) await kv.set('notify:lastId', lastId);    // Gesehenes nicht noch einmal aus dem Hintergrund melden
+  await saveConnection({ partners, geraete, owes, lastPollAt: Date.now(), ...(deep ? { lastDeepAt: Date.now() } : {}), lastIds: since });
+  await kv.set('notify:lastIds', since);    // Gesehenes nicht noch einmal aus dem Hintergrund melden
   if (news.length) await notifyLines(news).catch(() => {});
   return { changed, from };
 }
@@ -287,13 +321,13 @@ async function healCrossing() {
   if (!c.alt) return;
   if (Date.now() - c.alt.at > DAY) { await saveConnection({ alt: null }); return; }
   const old = await derive(c.alt.secret);
-  const { msgs } = await assemble(await fetchMessages(old.topic, '12h'), old.key);
+  const { msgs } = await assemble(await fetchMessages(old.topic, {}), old.key);
   // Nur ein Beitritt zur selben Zeit zählt – nicht jemand, mit dem der alte Kanal schon länger verbunden war
   if (!msgs.some(({ msg, time }) => msg.join && msg.device !== c.deviceId && Math.abs(time * 1000 - c.alt.at) < 10 * MIN)) return;
   const secret = [c.secret, c.alt.secret].sort()[0];
   if (secret === c.secret) { await saveConnection({ alt: null }); return; }
   await kv.set(GESENDET, {});
-  await saveConnection({ secret, alt: null, lastId: null, hallo: true });
+  await saveConnection({ secret, alt: null, lastIds: {}, hallo: true });
   await receive({ deep: true });
   await sendState();
 }
@@ -304,11 +338,11 @@ async function cycle({ deep = false, manual = false, store = false, quick = fals
   let c = await connection();
   if (!c?.secret) return { changed: 0, from: new Set() };
   if (navigator.onLine === false) { await saveConnection({ lastError: 'offline' }); return { changed: 0, from: new Set(), error: 'offline' }; }
-  if (!manual && c.pauseUntil > Date.now()) return { changed: 0, from: new Set(), error: c.lastError };
+  if (!manual && c.app === APP_VERSION && c.pauseUntil > Date.now()) return { changed: 0, from: new Set(), error: c.lastError };
   let res = { changed: 0, from: new Set() }; let error = null;
   try {
     // Neue App-Version (kennt evtl. mehr Datenarten) → einmal alles austauschen
-    if (c.app !== APP_VERSION) { await kv.set(GESENDET, {}); c = await saveConnection({ app: APP_VERSION, hallo: true }); }
+    if (c.app !== APP_VERSION) { await kv.set(GESENDET, {}); c = await saveConnection({ app: APP_VERSION, hallo: true, pauseUntil: 0, fails: 0, ablageFail: 0 }); }
     // Gegenüber mit App vor 0.36 hat keine Ablage → nach langer Pause wie früher nachfragen
     const peers = Object.values(c.geraete || {});
     if ((!peers.length || peers.some((g) => !g.stand && Date.now() - g.seen < 30 * DAY)) && !(Date.now() - c.lastPollAt < RESYNC_MS)) await saveConnection({ hallo: true });
@@ -426,7 +460,7 @@ export async function createPairing() {
   const c = (await connection()) || {};
   const secret = c.secret || randomB64(32);
   if (!c.secret) await kv.set(GESENDET, {});
-  await saveConnection({ secret, deviceId: c.deviceId || randomB64(8), partners: c.partners || {}, lastId: c.lastId || null });
+  await saveConnection({ secret, deviceId: c.deviceId || randomB64(8), partners: c.partners || {} });
   return `${appUrl()}#/koppeln?k=${secret}`;
 }
 
@@ -436,7 +470,7 @@ async function joinPairing(secret) {
     if (c.secret === secret) { await saveConnection({ hallo: true }); return; }   // schon gekoppelt, nur noch einmal gescannt
     await kv.set(GESENDET, {});
     await kv.set('verbindung', {
-      secret, deviceId: c.deviceId || randomB64(8), nr: c.nr || 0, app: APP_VERSION, partners: {}, geraete: {}, lastId: null, lastPollAt: null,
+      secret, deviceId: c.deviceId || randomB64(8), nr: c.nr || 0, app: APP_VERSION, partners: {}, geraete: {}, lastIds: {}, lastPollAt: null,
       hallo: true, joining: true, ...(c.secret ? { alt: { secret: c.secret, at: Date.now() } } : {}),
     });
   });
@@ -466,28 +500,20 @@ async function diagnose(onStep) {
     const t = Date.now();
     try { const x = await fn(); onStep(true, `${label}${x ? `: ${x}` : ''} (${Date.now() - t} ms)`); return true; } catch (err) { onStep(false, `${label}: ${err.message || err}`); return false; }
   };
-  const status = (res) => { if (!res.ok) throw new Error(`Antwort ${res.status}`); };
   onStep(navigator.onLine !== false, `Handy ist ${navigator.onLine === false ? 'offline' : 'online'}`);
   const test = 'mathubtest_' + hex(crypto.getRandomValues(new Uint8Array(10)));
-  await step('Empfangen', async () => { await fetchMessages(test, '10m'); });
-  const p = await step('Senden', async () => status(await WAYS.post(test, 'post')));
-  const g = await step('Senden (Ersatzweg)', async () => status(await WAYS.get(test, 'get')));
-  if (p || g) {
-    await step('Testnachricht angekommen', async () => {
-      for (let i = 0; i < 6; i++) {
-        await new Promise((res) => setTimeout(res, 1500));
-        const got = (await fetchMessages(test, '10m')).map((m) => m.message);
-        if ((!p || got.includes('post')) && (!g || got.includes('get'))) return '';
-        if (i === 5) throw new Error(got.length ? `nur ${got.join(', ')}` : 'nein');
-      }
-      return '';
-    });
-  }
+  await Promise.all(HOSTS.map((host) => step(host.replace(/^ntfy\./, ''), async () => {
+    await publishTo(host, test, 'test');
+    for (let i = 0; i < 5; i++) {
+      if ((await fetchFrom(host, test, '10m')).length) return 'Senden und Empfangen klappt';
+      await new Promise((res) => setTimeout(res, 1200));
+    }
+    throw new Error('Testnachricht kam nicht zurück');
+  })));
   if (!c?.secret) return;
   await step('Euer Kanal', async () => {
     const { topic, key } = await keys(c.secret);
-    const list = await fetchMessages(topic, '12h', { deep: true });
-    const { msgs } = await assemble(list, key);
+    const { msgs } = await assemble(await fetchMessages(topic, {}, { deep: true }), key);
     const others = msgs.filter(({ msg }) => msg.device !== c.deviceId);
     return `${msgs.length} Nachrichten, davon ${others.length} von anderen Handys${others.length ? ` (${[...new Set(others.map(({ msg }) => msg.name || 'ohne Name'))].join(', ')})` : ''}`;
   });
@@ -513,7 +539,7 @@ async function sendFull() {
 }
 
 // ---------- Seite ----------
-export const errorText = (e) => (e.startsWith('offline') ? 'Gerade offline' : /429/.test(e) ? 'Der Nachrichtendienst ist gerade ausgelastet – gleich nochmal' : e);
+export const errorText = (e) => (e.startsWith('offline') ? (navigator.onLine === false ? 'Gerade offline' : 'Server gerade nicht erreichbar – wird weiter versucht') : / 429$/.test(e) ? 'Die Server sind gerade ausgelastet – gleich nochmal' : e);
 
 /** [CSS-Klasse, Überschrift, Erklärung] zum Abgleich-Zustand. */
 export function statusText(st) {
@@ -625,7 +651,7 @@ async function render(el, ctx) {
     }, 'Koppeln'))));
   el.append(h('a', { class: 'btn block', href: '#/teilen' }, '💬 Stattdessen per WhatsApp teilen'));
   el.append(card('So funktioniert’s', { iconName: 'info' },
-    h('p', { class: 'small muted' }, 'Änderungen laufen verschlüsselt über ntfy.sh, einen kostenlosen, quelloffenen Nachrichtendienst ohne Anmeldung. Er sieht nur Datensalat. Beim Verlassen der App legt jedes Handy außerdem seinen kompletten Stand verschlüsselt dort ab (bis zu 3½ Tage). So holt sich das andere alles, auch wenn ihr Mathub nie gleichzeitig offen habt. Eine Prüfsumme zeigt, ob beide wirklich gleich sind.'),
+    h('p', { class: 'small muted' }, 'Änderungen laufen verschlüsselt über öffentliche ntfy-Server in Deutschland (adminforge.de, envs.net, mzte.de) – quelloffen, kostenlos, ohne Anmeldung. Sie sehen nur Datensalat. Beim Verlassen der App legt jedes Handy außerdem seinen kompletten Stand verschlüsselt dort ab (bis zu 3½ Tage). So holt sich das andere alles, auch wenn ihr Mathub nie gleichzeitig offen habt. Eine Prüfsumme zeigt, ob beide wirklich gleich sind.'),
     c?.secret ? h('button', {
       class: 'btn btn-danger',
       onclick: async () => {
