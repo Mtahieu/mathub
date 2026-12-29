@@ -3,7 +3,7 @@
 
 import { on } from '../../core/events.js';
 import { h, icon, toast } from '../../core/ui.js';
-import { errorText, fetchPeers, statusText, syncStatus } from './verbindung.js';
+import { errorText, fetchPeers, openCheck, statusText, syncStatus } from './verbindung.js';
 
 const changes = (n) => `${n} ${n === 1 ? 'Änderung' : 'Änderungen'}`;
 
@@ -23,7 +23,7 @@ export function runSync(btn) {
   btn?.classList.add('syncing'); btn?.setAttribute('aria-busy', 'true');
   running ||= fetchPeers().finally(() => { running = null; });
   return running
-    .then((r) => toast(resultText(r), { duration: 5000, action: 'Details', onAction: () => { location.hash = '/verbinden'; } }))
+    .then((r) => toast(resultText(r), { duration: 5000, action: 'Details', onAction: () => { if (r.error || /verbinden/.test(location.hash)) openCheck(); else location.hash = '/verbinden'; } }))
     .catch((err) => toast(errorText(String(err.message || err))))
     .finally(() => { btn?.classList.remove('syncing'); btn?.removeAttribute('aria-busy'); });
 }

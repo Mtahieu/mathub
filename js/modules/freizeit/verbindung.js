@@ -16,14 +16,14 @@
 // kv 'verbindung' {secret, deviceId, partners:{deviceId: name}, geraete:{deviceId:{name, app, stand, nr, seen}}, app, nr,
 //                  lastId, lastPollAt, lastDeepAt, lastSentAt, lastError, pauseUntil, fails,
 //                  hallo (Stand der anderen anfragen), owes:{seit} (uns wurde gefragt), announced, ablage:{stand, at, slot}, ablageFail, askedAt, retry,
-//                  joining, alt:{secret, at} (beide haben sich gegenseitig gescannt)}
+//                  way:{name, at} (gemerkter Sendeweg), joining, alt:{secret, at} (beide haben sich gegenseitig gescannt)}
 // kv 'verbindung:gesendet' {datensatzId: Prüfsumme} · kv 'verbindung:gelesen' {nachrichtenId: Zeit}
 
 import { registerModule } from '../../core/registry.js';
 import { kv } from '../../core/db.js';
 import { emit, on } from '../../core/events.js';
 import { APP_VERSION } from '../../version.js';
-import { h, icon, card, pageHeader, toast, confirmDialog } from '../../core/ui.js';
+import { h, icon, card, pageHeader, toast, confirmDialog, openSheet, textInput } from '../../core/ui.js';
 import { payloadOf, importPayload, summarize, appUrl } from './teilen.js';
 import { collect, checksum, sharedId, sigOf } from './stand.js';
 import { me, SHARED_KV, EXTRA_SYNC_KINDS } from './filme-store.js';
@@ -105,8 +105,21 @@ async function request(url, opts, what) {
   try { return await fetch(url, { ...opts, ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {}) }); }
   catch (err) { throw Object.assign(new Error(`offline: ${what} (${err.message || err.name})`), { offline: true }); }
 }
+/** Zwei Wege zu senden: normal (POST) und als Seitenaufruf (GET …/publish) – falls Browser, Werbeblocker oder Netz POST blockieren. */
+const WAYS = {
+  post: (topic, body, params) => request(`${NTFY}/${topic}${params ? '?' + new URLSearchParams(params) : ''}`, { method: 'POST', body }, 'Senden'),
+  get: (topic, body, params) => request(`${NTFY}/${topic}/publish?${new URLSearchParams({ ...params, message: body })}`, { cache: 'no-store' }, 'Senden auf dem Ersatzweg'),
+};
 async function publish(topic, body, params) {
-  const res = await request(`${NTFY}/${topic}${params ? '?' + new URLSearchParams(params) : ''}`, { method: 'POST', body }, 'Senden');
+  const c = await connection();
+  const first = c?.way?.name === 'get' && Date.now() - c.way.at < DAY ? 'get' : 'post';   // Ersatzweg einen Tag lang merken
+  let res;
+  try { res = await WAYS[first](topic, body, params); } catch (err) {
+    if (!err.offline) throw err;
+    const other = first === 'get' ? 'post' : 'get';
+    try { res = await WAYS[other](topic, body, params); } catch { throw err; }
+    if (res.ok) await saveConnection({ way: { name: other, at: Date.now() } });
+  }
   if (!res.ok) throw new Error(`ntfy ${res.status}`);
 }
 
@@ -192,6 +205,7 @@ async function receive({ deep = false } = {}) {
   const { msgs, lastId } = await assemble(await fetchMessages(topic, c.lastId || '12h', { deep }), key, read);
   let changed = 0; const from = new Set(); const news = [];
   const partners = { ...(c.partners || {}) }; const geraete = { ...(c.geraete || {}) };
+  const alone = !Object.keys(partners).length;
   let owes = c.owes || null;
   for (const { id, time, planned, msg } of msgs) {
     read[id] = Math.round(time);
@@ -212,6 +226,7 @@ async function receive({ deep = false } = {}) {
       }
     } catch (err) { console.warn('Nachricht übersprungen:', err); }
   }
+  if (alone && Object.keys(partners).length) toast(`Verbunden mit ${Object.values(partners).filter(Boolean).join(', ') || 'dem anderen Handy'} 🎉`, { duration: 4000 });
   if (msgs.length) await kv.set(GELESEN, Object.fromEntries(Object.entries(read).filter(([, t]) => t > Date.now() / 1000 - 5 * 86400)));
   await saveConnection({ partners, geraete, owes, lastPollAt: Date.now(), ...(deep ? { lastDeepAt: Date.now() } : {}), ...(lastId ? { lastId } : {}) });
   if (lastId) await kv.set('notify:lastId', lastId);    // Gesehenes nicht noch einmal aus dem Hintergrund melden
@@ -436,13 +451,55 @@ export async function unpair() {
   emit('verbindung:changed', null);
 }
 
+async function joined() {
+  const names = Object.values((await connection())?.partners || {}).filter(Boolean);
+  toast(names.length ? `Verbunden mit ${names.join(', ')} 🎉` : 'Gekoppelt – jetzt Mathub auf dem anderen Handy öffnen', { duration: 4500 });
+}
+
+/** Kurze Kennung des Kanals: Nur wenn sie auf beiden Handys gleich ist, sind sie miteinander gekoppelt. */
+async function channelCode(secret) { return (await keys(secret)).topic.slice(7, 11).toUpperCase(); }
+
+/** Verbindung Schritt für Schritt prüfen, mit Testnachricht in einem eigenen Kanal. onStep(ok, Text) */
+async function diagnose(onStep) {
+  const c = await connection();
+  const step = async (label, fn) => {
+    const t = Date.now();
+    try { const x = await fn(); onStep(true, `${label}${x ? `: ${x}` : ''} (${Date.now() - t} ms)`); return true; } catch (err) { onStep(false, `${label}: ${err.message || err}`); return false; }
+  };
+  const status = (res) => { if (!res.ok) throw new Error(`Antwort ${res.status}`); };
+  onStep(navigator.onLine !== false, `Handy ist ${navigator.onLine === false ? 'offline' : 'online'}`);
+  const test = 'mathubtest_' + hex(crypto.getRandomValues(new Uint8Array(10)));
+  await step('Empfangen', async () => { await fetchMessages(test, '10m'); });
+  const p = await step('Senden', async () => status(await WAYS.post(test, 'post')));
+  const g = await step('Senden (Ersatzweg)', async () => status(await WAYS.get(test, 'get')));
+  if (p || g) {
+    await step('Testnachricht angekommen', async () => {
+      for (let i = 0; i < 6; i++) {
+        await new Promise((res) => setTimeout(res, 1500));
+        const got = (await fetchMessages(test, '10m')).map((m) => m.message);
+        if ((!p || got.includes('post')) && (!g || got.includes('get'))) return '';
+        if (i === 5) throw new Error(got.length ? `nur ${got.join(', ')}` : 'nein');
+      }
+      return '';
+    });
+  }
+  if (!c?.secret) return;
+  await step('Euer Kanal', async () => {
+    const { topic, key } = await keys(c.secret);
+    const list = await fetchMessages(topic, '12h', { deep: true });
+    const { msgs } = await assemble(list, key);
+    const others = msgs.filter(({ msg }) => msg.device !== c.deviceId);
+    return `${msgs.length} Nachrichten, davon ${others.length} von anderen Handys${others.length ? ` (${[...new Set(others.map(({ msg }) => msg.name || 'ohne Name'))].join(', ')})` : ''}`;
+  });
+}
+
 /** Beim Start: per QR-Code/Link geöffnet? */
 async function launch() {
   const m = location.hash.match(/^#\/koppeln\?k=([\w-]{40,})/);
   if (m) {
     history.replaceState(null, '', location.pathname + location.search + '#/verbinden');
     await joinPairing(m[1]);
-    setTimeout(() => toast('Verbunden 🎉 – Änderungen werden ab jetzt automatisch geteilt.', { duration: 4000 }), 400);
+    setTimeout(joined, 400);
   }
   start();
 }
@@ -462,7 +519,7 @@ export const errorText = (e) => (e.startsWith('offline') ? 'Gerade offline' : /4
 export function statusText(st) {
   const names = st.peers.map((p) => p.name || 'dem anderen Handy').join(', ');
   if (st.outdated.length) return ['warn', 'Unterschiedliche App-Versionen', `${st.outdated.join(', ')}: Mathub dort öffnen und bei „Neue Version verfügbar“ auf „Aktualisieren“ tippen.`];
-  if (!st.peers.length) return ['warn', 'Noch keine Rückmeldung', 'Mathub auf dem anderen Handy öffnen und dort ggf. „Aktualisieren“ antippen.'];
+  if (!st.peers.length) return ['warn', 'Noch keine Rückmeldung', 'Mathub auf dem anderen Handy öffnen und dort ggf. „Aktualisieren“ antippen. Ist die Kennung dort eine andere, den QR-Code neu scannen.'];
   if (st.same) return ['ok', 'Gleicher Stand', `Alles stimmt mit ${names} überein – per Prüfsumme verglichen.`];
   const p = st.peers.find((x) => !x.same);
   return ['warn', 'Noch nicht gleich', `Gleicht sich ab, sobald ${p?.name || 'das andere Handy'} Mathub wieder öffnet.`];
@@ -474,38 +531,75 @@ function ago(t) {
   return s < 60 ? 'gerade eben' : s < 3600 ? `vor ${Math.round(s / 60)} Min.` : `vor ${Math.round(s / 3600)} Std.`;
 }
 
+/** Karte „Verbunden mit …“ mit Zustand, Anwesenheit und Knöpfen. */
+async function stateCard() {
+  const c = await connection();
+  if (!c?.secret) return null;
+  const st = await syncStatus();
+  const partners = [...new Set(Object.values(c.partners || {}).filter(Boolean))];
+  const [cls, head, sub] = statusText(st);
+  const row = (k, v) => h('div', null, h('span', { class: 'muted' }, k), h('span', null, v));
+  return card(partners.length ? `Verbunden mit ${partners.join(', ')}` : 'Bereit – warte auf das andere Handy', { iconName: 'share', cls: 'conn-card' },
+    partners.length ? h('div', { class: `conn-state ${cls}` }, h('span', { class: 'sync-dot' }), h('div', null, h('strong', null, head), h('div', { class: 'small muted' }, sub)))
+      : h('p', { class: 'small muted' }, 'Die Kennung unten muss auf beiden Handys gleich sein. Ist sie verschieden, scannt eine Person den QR-Code der anderen.'),
+    h('div', { class: 'kv-list small' },
+      row('Kennung (auf beiden gleich?)', h('strong', { class: 'conn-code' }, await channelCode(c.secret))),
+      row('Zuletzt nachgesehen', ago(c.lastPollAt)),
+      st.peers.map((p) => row(`${p.name || 'Anderes Handy'} war da`, `${ago(p.seen)}${p.app ? ` · v${p.app}` : ''}`)),
+      row('Version auf diesem Handy', `v${APP_VERSION}`),
+      c.lastError ? row('Hinweis', errorText(c.lastError)) : null,
+      /^offline: /.test(c.lastError || '') ? row('Einzelheiten', c.lastError.slice(9)) : null),
+    st.sameName ? h('div', { class: 'banner small' }, icon('info'), h('span', null, `Beide Handys heißen „${me()}“. Bewertungen und Zettel zählen dann als eine Person – gib einem Handy unter Einstellungen → Profil einen anderen Namen.`)) : null,
+    h('div', { class: 'btn-row' },
+      h('button', { class: 'btn btn-primary', onclick: (e) => runSync(e.currentTarget) }, icon('refresh', 16), ' Stand holen'),
+      h('button', { class: 'btn', onclick: async () => { const r = await sendFull(); toast(r.error ? errorText(r.error) : 'Kompletter Stand gesendet'); } }, 'Alles senden')),
+    h('button', { class: 'btn small', onclick: openCheck }, 'Verbindung prüfen'));
+}
+
+/** Fenster „Verbindung prüfen“: zeigt Schritt für Schritt, was geht und was nicht. */
+export async function openCheck() {
+  const c = await connection();
+  const list = h('ul', { class: 'diag small' });
+  openSheet({ title: 'Verbindung prüfen', body: [h('p', { class: 'small muted' }, `${c?.secret ? `Kennung ${await channelCode(c.secret)} · ` : ''}v${APP_VERSION}`), list] });
+  await diagnose((ok, text) => list.append(h('li', { class: ok ? 'ok' : 'bad' }, `${ok ? '✓' : '✗'} ${text}`)));
+  list.append(h('li', { class: 'muted' }, 'Fertig.'));
+}
+
 async function render(el, ctx) {
   if (ctx.query.k) {   // Link angetippt, während Mathub offen war
     await joinPairing(ctx.query.k);
-    toast('Verbunden 🎉 – Änderungen werden ab jetzt automatisch geteilt.', { duration: 4000 });
+    await joined();
     ctx.navigate('/verbinden', {}, { replace: true });
     return;
   }
-  const c = await connection();
   el.append(pageHeader('Verbinden', {
     eyebrow: 'Automatisch teilen',
     actions: h('a', { class: 'icon-btn', href: '#/filme', 'aria-label': 'Zurück' }, icon('x')),
   }));
-  const partners = [...new Set(Object.values(c?.partners || {}).filter(Boolean))];
-  if (c?.secret) {
-    const st = await syncStatus();
-    const [cls, head, sub] = statusText(st);
-    el.append(card(partners.length ? `Verbunden mit ${partners.join(', ')}` : 'Bereit – warte auf das andere Handy', { iconName: 'share', cls: 'conn-card' },
-      partners.length ? h('div', { class: `conn-state ${cls}` }, h('span', { class: 'sync-dot' }), h('div', null, h('strong', null, head), h('div', { class: 'small muted' }, sub)))
-        : h('p', { class: 'small muted' }, 'Lass die andere Person den QR-Code unten mit der Handy-Kamera scannen.'),
-      h('div', { class: 'kv-list small' },
-        h('div', null, h('span', { class: 'muted' }, 'Zuletzt nachgesehen'), h('span', null, ago(c.lastPollAt))),
-        st.peers.map((p) => h('div', null, h('span', { class: 'muted' }, `${p.name || 'Anderes Handy'} war da`), h('span', null, `${ago(p.seen)}${p.app ? ` · v${p.app}` : ''}`))),
-        h('div', null, h('span', { class: 'muted' }, 'Version auf diesem Handy'), h('span', null, `v${APP_VERSION}`)),
-        c.lastError ? h('div', null, h('span', { class: 'muted' }, 'Hinweis'), h('span', null, errorText(c.lastError))) : null,
-        /^offline: /.test(c.lastError || '') ? h('div', null, h('span', { class: 'muted' }, 'Einzelheiten'), h('span', null, c.lastError.slice(9))) : null),
-      st.sameName ? h('div', { class: 'banner small' }, icon('info'), h('span', null, `Beide Handys heißen „${me()}“. Bewertungen und Zettel zählen dann als eine Person – gib einem Handy unter Einstellungen → Profil einen anderen Namen.`)) : null,
-      h('div', { class: 'btn-row' },
-        h('button', { class: 'btn btn-primary', onclick: async (e) => { await runSync(e.currentTarget); ctx.refresh(); } }, icon('refresh', 16), ' Stand holen'),
-        h('button', { class: 'btn', onclick: async () => { const r = await sendFull(); toast(r.error ? errorText(r.error) : 'Kompletter Stand gesendet'); } }, 'Alles senden'))));
-  }
   const link = await createPairing();
-  el.append(card(c?.secret ? 'Weiteres Handy koppeln' : 'Handy koppeln', { iconName: 'plus' },
+  const c = await connection();
+  {
+    const box = h('div'); el.append(box);
+    let timer = null;
+    const draw = async () => {
+      if (box.querySelector('.syncing')) { clearTimeout(timer); timer = setTimeout(draw, 600); return; }   // Drehsymbol nicht abbrechen
+      const x = await stateCard();
+      if (x) box.replaceChildren(x);
+    };
+    await draw();
+    // Karte bleibt aktuell; solange noch niemand da ist, öfter nachsehen (höchstens 3 Min.)
+    const since = Date.now(); let ran = false;
+    const off = on('verbindung:changed', () => {
+      if (ran && !box.isConnected) { off(); return; }
+      clearTimeout(timer); timer = setTimeout(draw, 250);
+    });
+    const fast = setInterval(async () => {
+      if (box.isConnected) ran = true; else if (ran) { clearInterval(fast); off(); return; }
+      if (Date.now() - since > 3 * MIN || Object.keys((await connection())?.partners || {}).length) { clearInterval(fast); return; }
+      if (document.visibilityState === 'visible') syncNow({ deep: true });
+    }, 5000);
+  }
+  el.append(card(Object.keys(c.partners || {}).length ? 'Weiteres Handy koppeln' : 'Handy koppeln', { iconName: 'plus' },
     h('ol', { class: 'steps small' },
       h('li', null, 'Die andere Person öffnet die ', h('strong', null, 'Kamera'), ' und scannt diesen Code.'),
       h('li', null, 'Mathub öffnet sich bei ihr – fertig. Ab dann wird alles automatisch geteilt.')),
@@ -519,6 +613,16 @@ async function render(el, ctx) {
       },
     }, icon('share', 16), ' Nicht beisammen? Link schicken'),
     h('p', { class: 'small muted' }, 'Der Code ist euer gemeinsamer Schlüssel – nur damit lassen sich eure Daten lesen. Gebt ihn nur Personen, mit denen ihr teilen wollt.')));
+  const paste = textInput({ placeholder: 'Link vom anderen Handy', 'aria-label': 'Link vom anderen Handy' });
+  el.append(card('Link einfügen', { iconName: 'edit' },
+    h('p', { class: 'small muted' }, 'Öffnet sich beim Scannen ein Browser statt deiner Mathub-App? Dann ist nur der Browser gekoppelt. Lass dir den Link schicken (Knopf oben auf dem anderen Handy) und füge ihn hier in der App ein.'),
+    h('div', { class: 'search-row shop-own' }, paste, h('button', {
+      type: 'button', class: 'btn small', onclick: async () => {
+        const k = paste.value.match(/(?:k=|^\s*)([\w-]{40,})/)?.[1];
+        if (!k) { toast('Das ist kein Mathub-Link'); return; }
+        await joinPairing(k); await joined(); ctx.refresh();
+      },
+    }, 'Koppeln'))));
   el.append(h('a', { class: 'btn block', href: '#/teilen' }, '💬 Stattdessen per WhatsApp teilen'));
   el.append(card('So funktioniert’s', { iconName: 'info' },
     h('p', { class: 'small muted' }, 'Änderungen laufen verschlüsselt über ntfy.sh, einen kostenlosen, quelloffenen Nachrichtendienst ohne Anmeldung. Er sieht nur Datensalat. Beim Verlassen der App legt jedes Handy außerdem seinen kompletten Stand verschlüsselt dort ab (bis zu 3½ Tage). So holt sich das andere alles, auch wenn ihr Mathub nie gleichzeitig offen habt. Eine Prüfsumme zeigt, ob beide wirklich gleich sind.'),

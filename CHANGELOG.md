@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.37.0 – 2026-12-29
+
+- **Behoben: „Gerade offline“, obwohl das Handy online ist.** Das normale Senden an den Nachrichtendienst wurde blockiert. Mathub nutzt dann automatisch einen zweiten Weg.
+- **„Verbinden“ aktualisiert sich selbst:** Sobald das andere Handy da ist, steht dort „Verbunden mit …“ – ohne Neuladen.
+- **Kennung:** Vier Zeichen unter „Handys verbinden“. Nur wenn sie auf beiden Handys gleich ist, sind sie miteinander gekoppelt.
+- **Verbindung prüfen:** Testet Empfangen, Senden und euren Kanal und zeigt, woran es hakt. „Details“ in der Meldung öffnet das direkt.
+- **Link einfügen:** Zum Koppeln in der App, falls die Kamera beim Scannen einen anderen Browser öffnet.
+
 ## 0.36.2 – 2026-12-29
 
 - Klappt der Abgleich gerade nicht, steht unter „Handys verbinden“ jetzt genauer, woran es liegt.
