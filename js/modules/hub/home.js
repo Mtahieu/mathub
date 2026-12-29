@@ -1,4 +1,4 @@
-// Startseite: kurze Begrüßung, Pinnwand (homeFirst), „Heute“-Board (Film, Essen, Unternehmung – Kacheln der Module über homeToday()),
+// Startseite: kurze Begrüßung mit Sync-Knopf (freizeit/sync-knopf.js), Pinnwand (homeFirst), „Heute“-Board (Film, Essen, Unternehmung – Kacheln der Module über homeToday()),
 // darunter Karten der Module (homeTop / homeCard) und zum Schluss ein Film-Zitat, das bei jedem App-Start wechselt.
 // Einstellungen gibt es unter „Mehr“.
 
@@ -7,6 +7,7 @@ import { h } from '../../core/ui.js';
 import { getSettingsSync } from '../../core/settings.js';
 import { kv } from '../../core/db.js';
 import { QUOTES, pickQuote } from './home-quotes.js';
+import { syncButton } from '../freizeit/sync-knopf.js';
 
 let quoteIndex = null;   // pro App-Start einmal gezogen
 
@@ -66,7 +67,8 @@ async function render(el) {
   el.append(h('header', { class: 'home-hero' },
     h('div', { class: 'eyebrow' }, dateLine()),
     h('h1', { class: 'home-greet' }, greeting()),
-    h('p', { class: 'home-sub' }, subline())));
+    h('p', { class: 'home-sub' }, subline()),
+    await syncButton().catch(() => null)));
   // Ganz oben (homeFirst): die Pinnwand
   for (const m of getModules()) if (m.homeFirst) slot(el, m.homeFirst());
   slot(el, todayBoard());

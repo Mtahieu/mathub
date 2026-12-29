@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.36.0 – 2026-12-29
+
+- **Sync-Knopf** auf der Startseite oben rechts: Ein Tipp holt den kompletten Stand vom anderen Handy – auch wenn Mathub dort gerade zu ist. Der Punkt am Knopf ist grün, wenn beide Handys nachweislich gleich sind (Prüfsumme), sonst orange. Mehr dazu unter „Handys verbinden“: Stand, letzte Anwesenheit und App-Version des anderen Handys.
+- **Abgleich, auch wenn ihr nie gleichzeitig in der App seid:** Bisher verfielen Änderungen nach 12 Stunden. Jetzt legt jedes Handy beim Verlassen der App seinen kompletten Stand verschlüsselt ab, gut 3 Tage lang abrufbar.
+- **Handys reparieren sich selbst:** Passen die Prüfsummen nicht zusammen, tauschen beide von allein alles aus – ebenso einmal nach jedem App-Update, weil eine ältere Version neue Bereiche (z. B. Unternehmungen) nicht kannte und verwarf.
+- **Konflikte lösen sich von selbst:** Ändert ihr gleichzeitig denselben Eintrag, bleiben beide Änderungen (z. B. „gesehen“ und eine neue Notiz). Bei derselben Angabe gewinnt die spätere, zwei gleichzeitig geschriebene Notizen stehen untereinander. Tragt ihr beide dasselbe ein (Film, Unternehmung, „Hafermilch“), wird daraus ein Eintrag; Bewertungen ziehen mit um. Bearbeiten-Fenster überschreiben nichts mehr, was inzwischen vom anderen Handy kam.
+- **Behoben:** Änderungen gingen verloren, wenn man während des Sendens weitertippte, die App mitten im Empfang schloss, die Uhr eines Handys falsch ging, der Nachrichtendienst kurz überlastet war oder sich beide gegenseitig gescannt hatten. Eine unlesbare Nachricht blockiert den Abgleich nicht mehr.
+- **Updates** werden beim nächsten Start automatisch übernommen, damit beide Handys dieselbe Version haben.
+
 ## 0.35.0 – 2026-12-21
 
 - **Zettelglas:** Kein Satz geht mehr verloren. Löst ein neuer Zettel den alten auf der Pinnwand ab, wandert der alte ins Zettelglas (Link unter der Pinnwand oder Mehr → Zettelglas). Das Glas füllt sich mit gefalteten Zetteln in euren Farben; antippen zieht zufällig einen heraus. Darunter stehen alle Zettel nach Monaten.

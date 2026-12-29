@@ -83,7 +83,7 @@ export async function getShared(key) {
 }
 
 export async function setShared(key, value, { source, record } = {}) {
-  const rec = record || { value, updatedAt: Date.now(), ...(me() ? { updatedBy: me() } : {}) };
+  const rec = record || { value, updatedAt: Math.max(Date.now(), ((await getSharedRecord(key))?.updatedAt || 0) + 1), ...(me() ? { updatedBy: me() } : {}) };
   await kv.set(key, rec);
   emit('data:changed', { store: 'kv', type: key, source });
 }

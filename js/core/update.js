@@ -8,7 +8,11 @@ export function initUpdates() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('./sw.js', { type: 'module', updateViaCache: 'none' }).then((reg) => {
     registration = reg;
-    if (reg.waiting && navigator.serviceWorker.controller) showBanner(reg.waiting);
+    // Schon beim letzten Mal geladen → beim Start gleich übernehmen, damit gekoppelte Handys nicht auf
+    // verschiedenen Versionen hängen bleiben. Später (mitten in der Benutzung) nur per Banner.
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      if (performance.now() < 8000) reg.waiting.postMessage({ type: 'SKIP_WAITING' }); else showBanner(reg.waiting);
+    }
     reg.addEventListener('updatefound', () => {
       const worker = reg.installing;
       worker?.addEventListener('statechange', () => {

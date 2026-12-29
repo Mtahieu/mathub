@@ -9,13 +9,14 @@ js/app.js                                  Start: DB → Migrationen → Einstel
 js/version.js                              App-Version (synchron mit sw.js)
 js/core/
   db.js         IndexedDB: entries / items / kv, Migrationen, Export/Import
+  merge.js      Konflikte: Änderungszeit je Feld, zwei Fassungen zusammenführen (siehe „Verbinden“)
   registry.js   Bereiche + Module, loadDays(), goalsForDay(), summarizeDay()
   router.js     Hash-Router (#/pfad?d=YYYY-MM-DD)
   ui.js         h()-Helfer, Icons, Sheets, Toasts, Formularfelder, Ring, Balken
   settings.js   Einstellungen mit Defaults
   theme.js      Farbschemata (Vorschläge), eigene Akzentfarbe, Form, Schrift → CSS-Variablen
   dates.js      Datums-Helfer (lokale Tages-Schlüssel)
-  update.js     Service-Worker-Registrierung + Update-Banner
+  update.js     Service-Worker-Registrierung + Update-Banner; fertig geladene Updates gelten ab dem nächsten Start
   push.js       Push einrichten (VAPID-Schlüssel lokal erzeugen, Abo, Code für GitHub-Secret)
   reminders.js  Text der Erinnerungen aus reminderNote() der Module, sonst ein Spruch (läuft im Service Worker)
 js/modules/
@@ -25,8 +26,8 @@ js/modules/
   fitness/      Bereich „Kochen“ (Ordnername historisch): kochen (Rezeptliste wie Filme, Einkaufsliste), kochmodus,
                 food-data (Zutaten & Rezepte; angezeigt nur vegane), rezept-bild (gezeichnete Rezeptbilder aus den Zutaten),
                 rezept-log (gegessen), ratings (Bewertungen), rezept-wahl + matchen (Rezept-Matching, items kind `rezeptwahl`) – gegessen, Bewertungen & Einkaufsliste werden geteilt
-  freizeit/     karlsruhe (Veranstaltungen von keepkarlsruheboring.org), filme (Seite), filme-data (Startliste & Infos), filme-store (Datenzugriff), teilen (Teilen per
-                WhatsApp-Link), filme-wiki (Wikipedia/Wikidata-Abgleich), filme-poster (Titelbilder)
+  freizeit/     karlsruhe (Veranstaltungen von keepkarlsruheboring.org), filme (Seite), filme-data (Startliste & Infos), filme-store (Datenzugriff), verbindung (automatischer Abgleich), stand (Prüfsumme),
+                sync-knopf, teilen (Paket bauen & übernehmen, WhatsApp-Link), filme-wiki (Wikipedia/Wikidata-Abgleich), filme-poster (Titelbilder)
 tools/          check.mjs, bump-version.mjs, send-push.mjs (für den Workflow)
 .github/workflows/reminders.yml   Zeitplan der Push-Erinnerungen
 ```
@@ -138,11 +139,24 @@ Filme mit `list: 'unknown'` stehen nicht auf der Merkliste (und nicht in „Hilf
 ## Verbinden (automatischer Abgleich)
 
 `freizeit/verbindung.js` (Seite `#/verbinden`, Teilen-Knopf auf Filme/Kochen): Handy A erzeugt ein Geheimnis (32 Zufallsbytes) und zeigt `#/koppeln?k=<geheimnis>` als QR-Code (`qr.js`, eigener Erzeuger, geprüft gegen die Python-Bibliothek `qrcode`). Daraus abgeleitet: ntfy-Kanal `mathub_<sha256('topic:'+k)[:32]>` und AES-GCM-Schlüssel `sha256('key:'+k)`.
-- Nachricht: `{v, device, name, type: neu|voll|hallo, payload}` → JSON → deflate-raw → AES-GCM (zufälliger IV) → Base64url; über 3600 Zeichen in Teile `m1|<id>|<i>|<n>|<teil>` zerlegt (ntfy-Limit 4 KB).
-- Senden: 2,5 s nach jeder relevanten Änderung die Datensätze seit `lastSentAt` (wie `buildPayload` in teilen.js). Empfangen: beim Öffnen, bei Rückkehr in die App und alle 15 s `GET ntfy.sh/<kanal>/json?poll=1&since=<letzte id>`; Übernahme mit `importPayload` (pro Datensatz gewinnt der neuere).
-- ntfy hält Nachrichten ca. 12 h: Wer länger als 11 h nicht abgeglichen hat, schickt beim Öffnen den vollen Stand und `hallo` – die anderen antworten mit ihrem vollen Stand.
+- Nachricht: `{v, device, name, app, nr, type: neu|voll|hallo|ablage, stand, at, payload}` → JSON → deflate-raw → AES-GCM (zufälliger IV) → Base64url; über 3600 Zeichen in Teile `m1|<id>|<i>|<n>|<teil>` zerlegt (ntfy-Limit 4 KB). Alles läuft nacheinander durch `queue()`; ein Durchgang ist `cycle()`.
+- **Sofort:** 2,5 s nach einer Änderung (höchstens alle 10 s) gehen die Datensätze raus, deren Prüfsumme der Kanal noch nicht kennt (kv `verbindung:gesendet`; Empfangenes zählt als bekannt). Keine Zeitstempel-Grenze – deshalb geht nichts verloren, wenn beim Senden weitergetippt wird oder die Uhr springt. Empfangen: beim Öffnen und alle 15 s `GET ntfy.sh/<kanal>/json?poll=1&since=<letzte id>`. `lastId` rückt nie über eine unvollständige mehrteilige Nachricht hinaus, gelesene stehen in kv `verbindung:gelesen`.
+- **Ablage:** ntfy hält Nachrichten nur ca. 12 h. Beim Verlassen der App (und alle paar Minuten, wenn sich etwas geändert hat) legt jedes Handy seinen kompletten Stand als geplante Nachricht ab (`?delay=3d&sequence-id=<gerät>-<platz>-<teil>`; dieselbe id ersetzt die alte, zwei Plätze im Wechsel). Beim Öffnen, bei Rückkehr und alle 5 min wird mit `&sched=1` auch die Ablage gelesen – sie gilt gut 3 Tage. So kommt alles an, ohne dass beide gleichzeitig da sind.
+- **Prüfsumme (`stand.js`):** Jede Nachricht trägt die Prüfsumme aller gemeinsamen Datensätze. Verschieden, obwohl beide da sind und nichts mehr zu senden haben → `hallo` mit komplettem Stand, das andere Handy antwortet mit seinem (`repair()`, höchstens 3 Versuche je Zustand). Nach einem App-Update tauscht jedes Handy einmal alles aus, weil neue Versionen neue Datenarten kennen.
+- **Sync-Knopf (`sync-knopf.js`, Startseite oben rechts; auch auf `#/verbinden`):** `fetchPeers()` holt Ablage und Neues, fragt bei Unterschieden nach und meldet das Ergebnis. Punkt: grün = Prüfsumme gleich, orange = noch nicht gleich oder andere App-Version (`syncStatus()`).
+- Dienst überlastet (429 o. Ä.) → Pausen verdoppeln (30 s bis 15 min). Offene Anfragen (`hallo`, `owes`) bleiben gespeichert, bis das Senden geklappt hat. ntfy.sh erlaubt 250 Nachrichten am Tag je Internetanschluss.
+- Handys mit App vor 0.36 (ohne `stand`) funktionieren weiter wie früher; Mathub zeigt dann, dass dort ein Update fehlt.
+
+**Konflikte (`core/merge.js`):** `items.put` merkt sich je Feld die Änderungszeit (`ft`), `importPayload` führt Feld für Feld zusammen (`mergeRecords`):
+- verschiedene Felder → beides bleibt; dasselbe Feld → die spätere Änderung gewinnt (zusammengehörige Felder wie `watched`/`watchedAt` nur gemeinsam, siehe `LINKED`)
+- Notiz von beiden gleichzeitig geändert → beide Texte untereinander (`tb` merkt sich, worauf eine Fassung aufbaut)
+- gelöscht gegen geändert → die spätere Handlung gewinnt, der Datensatz als Ganzes
+- derselbe Film, dieselbe offene Unternehmung oder derselbe offene Einkaufseintrag von beiden → ein Eintrag; Bewertungen ziehen mit um (`mergedInto`)
+- `items.put` macht jede eigene Änderung mindestens 1 ms neuer als die ersetzte Fassung – auch wenn die Uhr des anderen Handys vorgeht.
+- Bearbeiten-Fenster speichern nur wirklich geänderte Felder (`changedOnly`) auf die neueste Fassung.
+
 - Gekoppelt und Partner bekannt → kein „Jetzt teilen“-Banner mehr; WhatsApp bleibt als Notlösung (`#/teilen`).
-- kv `verbindung` `{secret, deviceId, partners:{deviceId: name}, lastId, lastPollAt, lastSentAt, lastError}`.
+- kv `verbindung`: siehe Kopf von `verbindung.js` (`secret, deviceId, partners, geraete, lastId, …`).
 
 ## Teilen per WhatsApp
 

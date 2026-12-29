@@ -10,6 +10,7 @@
 // Datenumbauten (Felder umbenennen o. ä.): DATA_VERSION erhöhen + Eintrag in MIGRATIONS.
 
 import { emit } from './events.js';
+import { stamp } from './merge.js';
 
 const DB_NAME = 'mathub';
 export const DB_VERSION = 1;
@@ -113,8 +114,14 @@ export const items = {
   async put(item) {
     if (!item.kind) throw new Error('Item braucht kind');
     const now = Date.now();
-    const rec = { ...item, id: item.id || uid(), createdAt: item.createdAt || now, updatedAt: now };
-    await withStore('items', 'readwrite', (s) => wrap(s.put(rec)));
+    let rec = { ...item, id: item.id || uid(), createdAt: item.createdAt || now, updatedAt: now };
+    await withStore('items', 'readwrite', async (s) => {
+      // Immer neuer als die ersetzte Fassung – auch wenn die von einem Handy mit vorgehender Uhr stammt.
+      const old = await wrap(s.get(rec.id));
+      if ((Number(old?.updatedAt) || 0) >= now) rec.updatedAt = Number(old.updatedAt) + 1;
+      rec = stamp(old, rec);   // merkt sich je Feld die Änderungszeit (Konflikte beim Abgleich, core/merge.js)
+      await wrap(s.put(rec));
+    });
     emit('data:changed', { store: 'items', kind: rec.kind });
     return rec;
   },
@@ -125,10 +132,21 @@ export const items = {
   /**
    * Speichert einen Datensatz unverändert – ohne Zeitstempel neu zu setzen (für Abgleich/Sync).
    * source landet im Event, damit z. B. der Sync eigene Schreibvorgänge erkennt.
+   * merge(vorhandener, neuer Datensatz) → was gespeichert wird; ist das der vorhandene, wird nichts geschrieben (Rückgabe null).
+   * Lesen und Schreiben in einer Transaktion.
    */
-  async putRaw(rec, { source } = {}) {
+  async putRaw(rec, { source, merge } = {}) {
     if (!rec?.kind || !rec.id) throw new Error('putRaw braucht kind und id');
-    await withStore('items', 'readwrite', (s) => wrap(s.put(rec)));
+    const done = await withStore('items', 'readwrite', async (s) => {
+      if (merge) {
+        const old = await wrap(s.get(rec.id));
+        rec = merge(old, rec);
+        if (rec === old) return false;
+      }
+      await wrap(s.put(rec));
+      return true;
+    });
+    if (!done) return null;
     emit('data:changed', { store: 'items', kind: rec.kind, source });
     return rec;
   },

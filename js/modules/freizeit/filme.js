@@ -17,6 +17,7 @@ import { today, formatDate } from '../../core/dates.js';
 import { MOODS, INTENSITY, GENRES, catalogFilm } from './filme-data.js';
 import { findPoster, forgetPoster } from './filme-poster.js';
 import { ratingsBlock, loadRatings, scoreText, filmRatingKey } from '../fitness/ratings.js';
+import { changedOnly } from '../../core/merge.js';
 import { seedOnce, allFilms, getFilm, saveFilm, patchFilm, deleteFilm, getShared, setShared } from './filme-store.js';
 import { lookupFilm, findCandidates, candidateThumbs, infoFor, applyLookup, WIKI_FIELDS } from './filme-wiki.js';
 
@@ -421,7 +422,7 @@ function openEditor(f, ctx, { unknown = false, hint = '' } = {}) {
           const t = title.value.trim();
           if (!t) { toast('Bitte einen Titel eingeben'); return; }
           const existing = f ? await getFilm(f.id) : null;
-          const renamed = existing && !existing.catalogId && existing.title !== t;
+          const renamed = existing && !existing.catalogId && f.title !== t && existing.title !== t;
           const base = { ...(existing || { kind: 'film', watched: false }) };
           if (renamed) {   // anderer Film → Wikipedia-Infos neu holen
             await forgetPoster(existing);
@@ -429,9 +430,12 @@ function openEditor(f, ctx, { unknown = false, hint = '' } = {}) {
           }
           const saved = await saveFilm({
             ...base,
-            title: t, note: note.value.trim(),
-            ...(detailsUsed ? { runtime: readNum(runtime), genres: [...genres], moods: [...moods], intensity: Number(intensity) } : {}),
-            list: list === 'unknown' ? 'unknown' : null,
+            // nur, was hier wirklich geändert wurde – das andere Handy kann den Film inzwischen auch bearbeitet haben
+            ...changedOnly(f, {
+              title: t, note: note.value.trim(),
+              ...(detailsUsed ? { runtime: readNum(runtime), genres: [...genres], moods: [...moods], intensity: Number(intensity) } : {}),
+              list: list === 'unknown' ? 'unknown' : null,
+            }),
             ...(intensityTouched ? { intensityManual: true } : {}),
           });
           sheet.close();

@@ -4,28 +4,48 @@
 // Handy B scannt ihn → beide kennen das Geheimnis. Daraus entstehen
 //   • ein geheimer Kanal auf ntfy.sh (öffentlicher, quelloffener Nachrichtendienst ohne Anmeldung)
 //   • ein AES-GCM-Schlüssel – ntfy (und alle anderen) sehen nur verschlüsselten Datensalat.
-// Abgleich: Nach jeder Änderung (Filme, Bewertungen, gegessen, „Heute Abend“) schickt die App die Änderungen
-// seit dem letzten Senden; beim Öffnen und alle 15 s (solange sichtbar) holt sie neue Nachrichten.
-// ntfy hebt Nachrichten ca. 12 h auf – war ein Gerät länger weg, schickt es beim Öffnen den kompletten Stand
-// und bittet die anderen um ihren („hallo“). Zusammenführen wie beim WhatsApp-Link (teilen.js: importPayload).
 //
-// kv 'verbindung' {secret, deviceId, partners:{deviceId: name}, lastId, lastPollAt, lastSentAt, lastError}
+// Drei Wege, damit beide Handys denselben Stand haben:
+//   1. Sofort: Nach jeder Änderung gehen die Datensätze raus, die der Kanal noch nicht kennt (kv 'verbindung:gesendet').
+//      Beim Öffnen und alle 15 s (solange sichtbar) werden neue Nachrichten geholt. ntfy hebt sie ca. 12 h auf.
+//   2. Ablage: Beim Verlassen der App legt jedes Handy seinen kompletten Stand als „geplante“ Nachricht ab (Zustellung in
+//      3 Tagen, bis dahin mit sched=1 abrufbar). So kommt alles an, auch wenn ihr Mathub nie gleichzeitig offen habt.
+//   3. Prüfsumme: Jede Nachricht trägt die Prüfsumme des eigenen Stands (stand.js). Passt sie nicht zusammen, obwohl beide
+//      da sind, tauschen die Handys von selbst den kompletten Stand aus. Der Sync-Knopf (sync-knopf.js) macht das sofort.
+//
+// kv 'verbindung' {secret, deviceId, partners:{deviceId: name}, geraete:{deviceId:{name, app, stand, nr, seen}}, app, nr,
+//                  lastId, lastPollAt, lastDeepAt, lastSentAt, lastError, pauseUntil, fails,
+//                  hallo (Stand der anderen anfragen), owes:{seit} (uns wurde gefragt), announced, ablage:{stand, at, slot}, ablageFail, askedAt, retry,
+//                  joining, alt:{secret, at} (beide haben sich gegenseitig gescannt)}
+// kv 'verbindung:gesendet' {datensatzId: Prüfsumme} · kv 'verbindung:gelesen' {nachrichtenId: Zeit}
 
 import { registerModule } from '../../core/registry.js';
 import { kv } from '../../core/db.js';
 import { emit, on } from '../../core/events.js';
+import { APP_VERSION } from '../../version.js';
 import { h, icon, card, pageHeader, toast, confirmDialog } from '../../core/ui.js';
-import { buildPayload, importPayload, summarize, appUrl } from './teilen.js';
+import { payloadOf, importPayload, summarize, appUrl } from './teilen.js';
+import { collect, checksum, sharedId, sigOf } from './stand.js';
 import { me, SHARED_KV, EXTRA_SYNC_KINDS } from './filme-store.js';
+import { userKey } from '../fitness/ratings.js';
 import { qrSvg } from './qr.js';
 import { describe, notifyLines } from '../hub/benachrichtigung.js';
+import { runSync } from './sync-knopf.js';
 
 const NTFY = 'https://ntfy.sh';
+const MIN = 60 * 1000; const DAY = 864e5;
 const POLL_MS = 15 * 1000;
 const POLL_HIDDEN_MS = 30 * 1000;      // im Hintergrund seltener – solange der Browser Mathub laufen lässt
-const CHUNK = 3600;                     // ntfy: Nachricht max. 4 KB
-const RESYNC_MS = 11 * 3600 * 1000;     // länger weg → kompletten Stand schicken
-const ZETTEL_PUFFER_MS = 30 * 864e5;   // Sicherheitsabstand, falls ein Abgleich verloren ging
+const DEEP_MS = 5 * MIN;               // so oft auch in die Ablage schauen
+const SEND_GAP_MS = 10 * 1000;         // bei vielen Änderungen hintereinander bündeln (ntfy: 250 Nachrichten am Tag)
+const ABLAGE_GAP_MS = 3 * MIN;         // Ablage, solange die App offen ist
+const CHUNK = 3600;                    // ntfy: Nachricht max. 4 KB
+const RESYNC_MS = 11 * 3600 * 1000;    // Gegenüber mit App vor 0.36: länger weg → kompletten Stand schicken
+const ZETTEL_PUFFER_MS = 30 * DAY;     // Sicherheitsabstand, falls ein Abgleich verloren ging
+const ABLAGE_DAYS = 2;                 // danach erneuern (sie verfällt nach 3,5 Tagen)
+const ABLAGE_ZETTEL_MS = 45 * DAY;     // Ablage klein halten: nur neuere Zettel (das Zettelglas wächst über Jahre)
+const LIVE_MS = 2 * MIN;               // Gegenüber gilt als „gerade da“
+const GESENDET = 'verbindung:gesendet'; const GELESEN = 'verbindung:gelesen';
 
 // ---------- Zustand ----------
 export async function connection() { return kv.get('verbindung', null); }
@@ -36,6 +56,10 @@ async function saveConnection(patch) {
   emit('verbindung:changed', c);
   return c;
 }
+
+/** Alles, was senden/empfangen will, läuft nacheinander. */
+let chain = Promise.resolve();
+function queue(fn) { const p = chain.then(fn); chain = p.catch(() => {}); return p; }
 
 // ---------- Kodierung & Verschlüsselung ----------
 const enc = new TextEncoder();
@@ -76,39 +100,60 @@ async function open(text, key) {
 }
 
 // ---------- ntfy ----------
-async function publish(topic, body) {
-  const res = await fetch(`${NTFY}/${topic}`, { method: 'POST', body });
+const timeout = () => (AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {});
+async function publish(topic, body, params) {
+  const res = await fetch(`${NTFY}/${topic}${params ? '?' + new URLSearchParams(params) : ''}`, { method: 'POST', body, keepalive: true, ...timeout() });
   if (!res.ok) throw new Error(`ntfy ${res.status}`);
 }
 
-/** Nachricht verschlüsselt senden (bei Bedarf in Teile zerlegt). */
-async function send(obj) {
+/** Nachricht verschlüsselt senden (bei Bedarf in Teile zerlegt). slot: in die Ablage statt sofort. */
+async function send(msg, { slot } = {}) {
   const c = await connection();
-  if (!c?.secret) return;
   const { topic, key } = await keys(c.secret);
-  const sealed = await seal(obj, key);
+  const nr = (c.nr || 0) + 1;
+  await saveConnection({ nr });
+  const sealed = await seal({ v: 1, device: c.deviceId, name: me(), app: APP_VERSION, nr, ...msg }, key);
   const id = randomB64(6);
   const parts = Math.ceil(sealed.length / CHUNK) || 1;
-  for (let i = 0; i < parts; i++) await publish(topic, `m1|${id}|${i}|${parts}|${sealed.slice(i * CHUNK, (i + 1) * CHUNK)}`);
+  for (let i = 0; i < parts; i++) {
+    // Gleiche sequence-id ersetzt die bisherige geplante Nachricht. Zwei Plätze im Wechsel: Bricht das Ablegen ab, gilt der alte noch.
+    const params = slot == null ? null : { delay: '3d', 'sequence-id': `${c.deviceId}-${slot}-${i}` };
+    await publish(topic, `m1|${id}|${i}|${parts}|${sealed.slice(i * CHUNK, (i + 1) * CHUNK)}`, params);
+  }
 }
 
-const partial = new Map();   // id → {parts:[], n}
-
-async function fetchMessages(topic, since) {
-  const res = await fetch(`${NTFY}/${topic}/json?poll=1&since=${encodeURIComponent(since)}`);
+async function fetchMessages(topic, since, { deep = false } = {}) {
+  const res = await fetch(`${NTFY}/${topic}/json?poll=1&since=${encodeURIComponent(since)}${deep ? '&sched=1' : ''}`, timeout());
   if (!res.ok) throw new Error(`ntfy ${res.status}`);
   return (await res.text()).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((m) => m?.event === 'message');
 }
 
-/** Teile zusammensetzen und entschlüsseln; liefert fertige Nachrichten (null, solange Teile fehlen). */
-async function assemble(m, key, store) {
-  const [tag, id, i, n, chunk] = String(m.message || '').split('|');
-  if (tag !== 'm1' || !chunk) return null;
-  const p = store.get(id) || { parts: [], n: Number(n) };
-  p.parts[Number(i)] = chunk; store.set(id, p);
-  if (p.parts.filter(Boolean).length < p.n) return null;
-  store.delete(id);
-  try { return await open(p.parts.join(''), key); } catch { return null; }   // fremd/defekt → ignorieren
+/**
+ * Teile zusammensetzen und entschlüsseln. skip: schon gelesene Nachrichten-ids.
+ * → {msgs: [{id, time, msg}], lastId}: lastId rückt nie über eine noch unvollständige Nachricht hinaus,
+ *   sonst ginge sie verloren, wenn die App vor dem letzten Teil geschlossen wird.
+ */
+async function assemble(list, key, skip = {}) {
+  const store = new Map(); const msgs = []; const live = [];
+  const now = Date.now() / 1000;
+  for (const m of list) {
+    const planned = m.time > now + 3600;   // aus der Ablage – noch nicht zugestellt
+    if (!planned) live.push({ ntfyId: m.id, part: null });
+    const [tag, id, i, n, chunk] = String(m.message || '').split('|');
+    if (tag !== 'm1' || !chunk || skip[id]) continue;
+    const p = store.get(id) || { parts: [], n: Number(n), time: m.time, planned, done: false };
+    p.parts[Number(i)] = chunk; store.set(id, p);
+    if (!planned) live[live.length - 1].part = p;
+    if (p.done || p.parts.filter(Boolean).length < p.n) continue;
+    p.done = true;
+    try { msgs.push({ id, time: planned ? now : m.time, planned, msg: await open(p.parts.join(''), key) }); } catch { /* fremd/defekt → ignorieren */ }
+  }
+  let lastId = null;
+  for (const l of live) {
+    if (l.part && !l.part.done && now - l.part.time < 15 * 60) break;   // Rest kommt noch (nach 15 Min. aufgeben)
+    lastId = l.ntfyId;
+  }
+  return { msgs, lastId };
 }
 
 /** Fürs Melden: Neues seit der letzten Meldung nur ansehen, nicht übernehmen (Service Worker, App geschlossen). */
@@ -116,114 +161,274 @@ export async function peekNew() {
   const c = await connection();
   if (!c?.secret) return [];
   const { topic, key } = await keys(c.secret);
-  const since = (await kv.get('notify:lastId', null)) || c.lastId || '12h';
-  const list = await fetchMessages(topic, since);
-  const store = new Map(); const lines = [];
-  for (const m of list) {
-    const msg = await assemble(m, key, store);
-    if (msg && msg.device !== c.deviceId && msg.payload) lines.push(...await describe(msg.payload, msg.name));
-  }
-  if (list.length) await kv.set('notify:lastId', list[list.length - 1].id);
+  const { msgs, lastId } = await assemble(await fetchMessages(topic, (await kv.get('notify:lastId', null)) || c.lastId || '12h'), key);
+  const lines = [];
+  for (const { msg } of msgs) if (msg.device !== c.deviceId && msg.payload) lines.push(...await describe(msg.payload, msg.name).catch(() => []));
+  if (lastId) await kv.set('notify:lastId', lastId);
   return lines;
 }
 
-async function poll() {
+/** Diese Datensätze kennt der Kanal jetzt – nicht noch einmal (zurück)schicken. */
+async function markKnown(entries) {
+  const sent = await kv.get(GESENDET, {});
+  for (const [id, sig] of entries) sent[id] = sig;
+  await kv.set(GESENDET, sent);
+}
+const sigsOf = (p) => [
+  ...(p.films || []).map((r) => [r.id, sigOf({ ...r, kind: 'film' })]),
+  ...Object.entries(p.items || {}).flatMap(([kind, l]) => l.map((r) => [r.id, sigOf({ ...r, kind })])),
+  ...Object.entries(p.shared || {}).map(([k, r]) => [sharedId(k), sigOf(r)]),
+];
+
+/** Neues holen und übernehmen. deep: auch die Ablage. → {changed, from:Set} */
+async function receive({ deep = false } = {}) {
   const c = await connection();
-  if (!c?.secret) return 0;
   const { topic, key } = await keys(c.secret);
-  const lines = await fetchMessages(topic, c.lastId || '12h');
-  let changed = 0; let lastId = c.lastId; const from = new Set();
-  let wantsFull = false; let seit = Infinity; const news = [];
-  for (const m of lines) {
-    lastId = m.id;
-    const msg = await assemble(m, key, partial);
+  const read = await kv.get(GELESEN, {});
+  const { msgs, lastId } = await assemble(await fetchMessages(topic, c.lastId || '12h', { deep }), key, read);
+  let changed = 0; const from = new Set(); const news = [];
+  const partners = { ...(c.partners || {}) }; const geraete = { ...(c.geraete || {}) };
+  let owes = c.owes || null;
+  for (const { id, time, planned, msg } of msgs) {
+    read[id] = Math.round(time);
     if (!msg || msg.device === c.deviceId) continue;
-    const partners = { ...((await connection())?.partners || {}) };
-    if (msg.name) partners[msg.device] = msg.name;
-    await saveConnection({ partners });
-    if (msg.type === 'hallo') { wantsFull = true; seit = Math.min(seit, msg.seit || 0); }
-    if (msg.payload) {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') news.push(...await describe(msg.payload, msg.name).catch(() => []));
-      const r = await importPayload(msg.payload);
-      if (r.changed) { changed += r.changed; from.add(msg.name || 'jemandem'); }
-    }
+    // Eine unbrauchbare Nachricht darf den Abgleich nicht aufhalten.
+    try {
+      if (msg.payload) {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') news.push(...await describe(msg.payload, msg.name).catch(() => []));
+        const r = await importPayload(msg.payload, { oldPeer: !msg.stand });
+        await markKnown(sigsOf(msg.payload));
+        if (r.changed) { changed += r.changed; from.add(msg.name || 'jemandem'); }
+      }
+      if (msg.type === 'hallo') owes = { seit: Math.min(owes?.seit ?? Infinity, msg.seit || 0), stand: owes ? null : msg.stand || null };
+      const g = geraete[msg.device];
+      if (!g || !msg.nr || msg.nr > (g.nr || 0)) {
+        geraete[msg.device] = { name: msg.name || g?.name || '', app: msg.app || null, stand: msg.stand || null, nr: msg.nr || 0, seen: Math.max(g?.seen || 0, planned ? msg.at || 0 : time * 1000) };
+        partners[msg.device] = msg.name || partners[msg.device] || '';
+      }
+    } catch (err) { console.warn('Nachricht übersprungen:', err); }
   }
-  await saveConnection({ lastId, lastPollAt: Date.now(), lastError: null });
+  if (msgs.length) await kv.set(GELESEN, Object.fromEntries(Object.entries(read).filter(([, t]) => t > Date.now() / 1000 - 5 * 86400)));
+  await saveConnection({ partners, geraete, owes, lastPollAt: Date.now(), ...(deep ? { lastDeepAt: Date.now() } : {}), ...(lastId ? { lastId } : {}) });
   if (lastId) await kv.set('notify:lastId', lastId);    // Gesehenes nicht noch einmal aus dem Hintergrund melden
   if (news.length) await notifyLines(news).catch(() => {});
-  if (wantsFull) await sendState({ full: true, seit });
-  if (changed) toast(`Neu von ${[...from].join(', ')}: ${changed} ${changed === 1 ? 'Änderung' : 'Änderungen'}`, { duration: 3500 });
-  return changed;
+  return { changed, from };
 }
 
-/** Eigene Änderungen (oder alles) senden. seit: wann das andere Handy zuletzt da war – ältere Zettel hat es schon. */
-async function sendState({ full = false, hallo = false, seit = 0 } = {}) {
+/** Senden, was der Kanal noch nicht kennt – oder den kompletten Stand, wenn gefragt wurde (owes) bzw. wir fragen (hallo). */
+async function sendState({ full = false } = {}) {
   const c = await connection();
-  if (!c?.secret) return;
-  const payload = await buildPayload({ since: full ? 0 : (c.lastSentAt || 0), zettelSince: full && seit ? seit - ZETTEL_PUFFER_MS : 0 });
-  const count = payload.films.length + Object.values(payload.items).reduce((a, l) => a + l.length, 0) + Object.keys(payload.shared).length;
-  if (!count && !hallo) return;
-  await send({ v: 1, device: c.deviceId, name: me(), ...(hallo ? { seit } : {}), type: hallo ? 'hallo' : full ? 'voll' : 'neu', payload: count ? payload : null, info: count ? summarize(payload) : '' });
-  await saveConnection({ lastSentAt: payload.at });
+  const all = await collect();
+  const stand = checksum(all);
+  const sent = await kv.get(GESENDET, {});
+  const isNew = (x) => sent[x.id] !== x.sig;
+  const owes = c.owes && c.owes.stand !== stand ? c.owes : null;   // hat denselben Stand → Prüfsumme melden genügt
+  let list = all.filter(isNew); let type = 'neu';
+  if (full || c.hallo || owes) {
+    type = c.hallo ? 'hallo' : 'voll';
+    // Ältere Zettel hat das andere Handy schon, wenn es seit … dabei ist
+    const since = !full && !c.hallo && owes?.seit ? owes.seit - ZETTEL_PUFFER_MS : 0;
+    list = all.filter((x) => isNew(x) || x.kind !== 'zettel' || (x.rec.updatedAt || 0) > since);
+  }
+  if (!list.length && type === 'neu' && c.announced === stand && !c.owes) return;   // nichts Neues, Prüfsumme schon gemeldet
+  const payload = list.length ? payloadOf(list) : null;
+  await send({ type, stand, at: Date.now(), payload, info: payload ? summarize(payload) : '', ...(type === 'hallo' && c.joining ? { join: true } : {}) });
+  await markKnown(list.map((x) => [x.id, x.sig]));
+  await saveConnection({ announced: stand, hallo: false, joining: false, owes: null, lastSentAt: Date.now() });
+}
+
+/** Kompletten Stand in die Ablage legen, falls dort noch ein anderer liegt (oder er bald verfällt). */
+async function deposit() {
+  const c = await connection();
+  if (!Object.keys(c.partners || {}).length) return;
+  const all = await collect();
+  const stand = checksum(all);
+  if (c.ablage?.stand === stand && Date.now() - c.ablage.at < ABLAGE_DAYS * DAY) return;
+  const slot = 1 - (c.ablage?.slot || 0);
+  const since = Date.now() - ABLAGE_ZETTEL_MS;
+  await send({ type: 'ablage', stand, at: Date.now(), payload: payloadOf(all.filter((x) => x.kind !== 'zettel' || (x.rec.updatedAt || 0) > since)) }, { slot });
+  await saveConnection({ ablage: { stand, at: Date.now(), slot } });
+}
+
+/** Beide Handys sind da, haben nichts mehr zu senden und trotzdem verschiedene Prüfsummen → kompletten Stand austauschen. */
+async function repair() {
+  const c = await connection();
+  const g = Object.values(c.geraete || {}).find((x) => x.stand && x.app === APP_VERSION && Date.now() - x.seen < LIVE_MS && x.stand !== c.announced);
+  if (!g) { if (c.retry) await saveConnection({ retry: null }); return; }
+  const key = c.announced + g.stand;
+  if (c.retry?.key !== key) { await saveConnection({ retry: { key, at: Date.now(), n: 0 } }); return; }
+  if (c.retry.n >= 3 || Date.now() - c.retry.at < 40 * 1000 * (1 + c.retry.n)) return;
+  await saveConnection({ hallo: true, retry: { key, at: Date.now(), n: c.retry.n + 1 } });
+  await sendState();
+}
+
+/** Haben sich beide gleichzeitig gegenseitig gescannt, sitzt jeder im Kanal des anderen → beide nehmen denselben (den kleineren). */
+async function healCrossing() {
+  const c = await connection();
+  if (!c.alt) return;
+  if (Date.now() - c.alt.at > DAY) { await saveConnection({ alt: null }); return; }
+  const old = await derive(c.alt.secret);
+  const { msgs } = await assemble(await fetchMessages(old.topic, '12h'), old.key);
+  // Nur ein Beitritt zur selben Zeit zählt – nicht jemand, mit dem der alte Kanal schon länger verbunden war
+  if (!msgs.some(({ msg, time }) => msg.join && msg.device !== c.deviceId && Math.abs(time * 1000 - c.alt.at) < 10 * MIN)) return;
+  const secret = [c.secret, c.alt.secret].sort()[0];
+  if (secret === c.secret) { await saveConnection({ alt: null }); return; }
+  await kv.set(GESENDET, {});
+  await saveConnection({ secret, alt: null, lastId: null, hallo: true });
+  await receive({ deep: true });
+  await sendState();
 }
 
 // ---------- Ablauf ----------
-let busy = null;
-export function syncNow() {
-  if (busy) return busy;
-  busy = (async () => {
-    const c = await connection();
-    if (!c?.secret || navigator.onLine === false) return;
-    try {
-      const away = !c.lastPollAt || Date.now() - c.lastPollAt > RESYNC_MS;
-      await poll();
-      if (away) await sendState({ full: true, hallo: true, seit: c.lastPollAt || 0 });   // lange weg: alles schicken, die anderen um ihren Stand bitten
-      else await sendState();
-    } catch (err) {
-      await saveConnection({ lastError: err instanceof TypeError ? 'offline' : String(err.message || err) });
+/** deep: auch die Ablage der anderen holen · store: eigenen Stand gleich ablegen · quick: App wird verlassen, nur noch senden */
+async function cycle({ deep = false, manual = false, store = false, quick = false } = {}) {
+  let c = await connection();
+  if (!c?.secret) return { changed: 0, from: new Set() };
+  if (navigator.onLine === false) { await saveConnection({ lastError: 'offline' }); return { changed: 0, from: new Set(), error: 'offline' }; }
+  if (!manual && c.pauseUntil > Date.now()) return { changed: 0, from: new Set(), error: c.lastError };
+  let res = { changed: 0, from: new Set() }; let error = null;
+  try {
+    // Neue App-Version (kennt evtl. mehr Datenarten) → einmal alles austauschen
+    if (c.app !== APP_VERSION) { await kv.set(GESENDET, {}); c = await saveConnection({ app: APP_VERSION, hallo: true }); }
+    // Gegenüber mit App vor 0.36 hat keine Ablage → nach langer Pause wie früher nachfragen
+    const peers = Object.values(c.geraete || {});
+    if ((!peers.length || peers.some((g) => !g.stand && Date.now() - g.seen < 30 * DAY)) && !(Date.now() - c.lastPollAt < RESYNC_MS)) await saveConnection({ hallo: true });
+    if (!quick) {
+      deep ||= !(Date.now() - c.lastDeepAt < DEEP_MS);
+      res = await receive({ deep });
+      if (deep || Date.now() - c.alt?.at < 10 * MIN) await healCrossing();
     }
-  })().finally(() => { busy = null; });
+    await sendState();
+    if (!quick) await repair();
+    c = await connection();
+    const age = Date.now() - (c.ablage?.at || 0);
+    const due = age > ABLAGE_DAYS * DAY || (c.ablage?.stand !== c.announced && age > ABLAGE_GAP_MS && Date.now() - lastChange > MIN);
+    // Klappt das Ablegen nicht, läuft der direkte Abgleich trotzdem weiter (nächster Versuch frühestens in 30 Min.)
+    if ((store || due) && !(Date.now() - c.ablageFail < 30 * MIN)) {
+      try { await deposit(); } catch (err) { console.warn('Ablage:', err); if (!(err instanceof TypeError)) await saveConnection({ ablageFail: Date.now() }); }
+    }
+  } catch (err) {
+    error = err instanceof TypeError || err?.name === 'TimeoutError' ? 'offline' : String(err.message || err);
+    console.warn('Abgleich:', err);
+  }
+  c = await connection();
+  if (c?.secret) {
+    // Dienst überlastet → Pausen verdoppeln (30 s … 15 Min.), statt ihn weiter zu belasten
+    const fails = error && error !== 'offline' ? (c.fails || 0) + 1 : 0;
+    await saveConnection({ lastError: error, fails, pauseUntil: fails ? Date.now() + Math.min(15 * MIN, 15000 * 2 ** fails) : 0 });
+  }
+  if (res.changed && !manual) toast(`Neu von ${[...res.from].join(', ')}: ${res.changed} ${res.changed === 1 ? 'Änderung' : 'Änderungen'}`, { duration: 3500 });
+  return { ...res, error };
+}
+
+let busy = null; let lastChange = 0;
+export function syncNow(opts) {
+  if (opts) return queue(() => cycle(opts));
+  if (!busy) busy = queue(() => cycle()).finally(() => { busy = null; });
   return busy;
+}
+
+/** Aktuelles Gerät je Person (nach Neuinstallation hat dieselbe Person eine neue deviceId). */
+function peersOf(c) {
+  const byName = new Map();
+  for (const g of Object.values(c?.geraete || {})) {
+    const k = userKey(g.name); const old = byName.get(k);
+    if (Date.now() - g.seen < 60 * DAY && (!old || g.seen > old.seen)) byName.set(k, g);
+  }
+  return [...byName.values()].sort((a, b) => b.seen - a.seen);
+}
+
+/** Für die Anzeige: {paired, peers:[{name, app, seen, same: true|false|null}], same, outdated:[Namen], error} – same null = noch unbekannt. */
+export async function syncStatus() {
+  const c = await connection();
+  if (!c?.secret) return { paired: false, peers: [], same: null, outdated: [], error: null };
+  const mine = checksum(await collect());
+  const peers = peersOf(c).map((g) => ({ ...g, same: g.stand ? g.stand === mine : null }));
+  const older = (v) => !v || v.split('.').map(Number).reduce((r, n, i) => r || n - Number(APP_VERSION.split('.')[i]), 0) < 0;
+  return {
+    paired: true, peers, error: c.lastError || null, checkedAt: c.lastPollAt || null,
+    same: !peers.length || peers.some((p) => p.same === null) ? null : peers.every((p) => p.same),
+    outdated: peers.filter((p) => older(p.app)).map((p) => p.name || 'Das andere Handy'),
+    sameName: peers.some((p) => userKey(p.name) && userKey(p.name) === userKey(me())),
+  };
+}
+
+/**
+ * Sync-Knopf: kompletten Stand der anderen Handys holen – aus der Ablage (auch wenn Mathub dort zu ist) und, falls gerade
+ * jemand da ist, direkt. Der eigene Stand geht dabei mit. → {changed, from:Set, error, status, answered}
+ */
+export async function fetchPeers({ wait = 9000 } = {}) {
+  const r = await syncNow({ deep: true, manual: true });
+  let { changed, error } = r; const from = new Set(r.from); let answered = false;
+  let status = await syncStatus();
+  if (!error && status.paired && status.same !== true) {
+    const before = (await connection()).geraete || {};
+    // höchstens alle 20 s nachfragen, auch wenn jemand mehrmals tippt
+    if (!((await connection()).askedAt > Date.now() - 20000)) await saveConnection({ hallo: true, askedAt: Date.now() });
+    const until = Date.now() + wait;
+    for (;;) {
+      const x = await syncNow({ manual: true, store: true });
+      changed += x.changed; x.from.forEach((n) => from.add(n)); error = x.error;
+      status = await syncStatus();
+      answered = Object.entries((await connection()).geraete || {}).some(([id, g]) => g.nr > (before[id]?.nr || 0) || (!g.nr && g.seen > (before[id]?.seen || 0)));
+      if (error || status.same === true || Date.now() > until) break;
+      await new Promise((res) => setTimeout(res, 2200));
+    }
+  }
+  return { changed, from, error, status, answered };
 }
 
 let started = false; let debounce = null;
 function start() {
   if (started || typeof document === 'undefined') return;
   started = true;
-  const tick = () => { if (document.visibilityState === 'visible') syncNow(); };
-  setInterval(tick, POLL_MS);
+  const visible = () => document.visibilityState === 'visible';
+  setInterval(() => { if (visible()) syncNow(); }, POLL_MS);
   // Im Hintergrund weiter nachsehen (für Benachrichtigungen), solange der Browser Mathub laufen lässt
-  setInterval(() => { if (document.visibilityState !== 'visible') syncNow(); }, POLL_HIDDEN_MS);
-  document.addEventListener('visibilitychange', tick);
-  addEventListener('online', tick);
+  setInterval(() => { if (!visible()) syncNow(); }, POLL_HIDDEN_MS);
+  // Zurück in der App: gleich nachsehen, auch in der Ablage. Beim Verlassen: eigenen Stand ablegen.
+  document.addEventListener('visibilitychange', () => { isPaired().then((p) => { if (p) syncNow(visible() ? { deep: true } : { store: true, quick: true }); }); });
+  addEventListener('online', () => syncNow({ deep: true }));
   on('data:changed', async (e) => {
     const relevant = (e?.store === 'items' && (e.kind === 'film' || EXTRA_SYNC_KINDS.includes(e.kind)))
       || (e?.store === 'kv' && SHARED_KV.includes(e.type));
-    if (!relevant || ['import', 'seed'].includes(e.source) || !(await isPaired())) return;
+    if (!relevant || ['import', 'seed'].includes(e.source)) return;
+    lastChange = Date.now();
+    const c = await connection();
+    if (!c?.secret) return;
     clearTimeout(debounce);
-    debounce = setTimeout(() => syncNow(), 2500);
+    debounce = setTimeout(() => syncNow(), Math.max(2500, (c.lastSentAt || 0) + SEND_GAP_MS - Date.now()));
   });
-  setTimeout(tick, 1200);
+  setTimeout(() => { if (visible()) syncNow({ deep: true }); }, 1200);
 }
 
 // ---------- Koppeln ----------
 export async function createPairing() {
   const c = (await connection()) || {};
   const secret = c.secret || randomB64(32);
-  await saveConnection({ secret, deviceId: c.deviceId || randomB64(8), partners: c.partners || {}, lastId: c.lastId || null, lastSentAt: c.secret ? c.lastSentAt : 0 });
+  if (!c.secret) await kv.set(GESENDET, {});
+  await saveConnection({ secret, deviceId: c.deviceId || randomB64(8), partners: c.partners || {}, lastId: c.lastId || null });
   return `${appUrl()}#/koppeln?k=${secret}`;
 }
 
 async function joinPairing(secret) {
-  const c = (await connection()) || {};
-  await kv.set('verbindung', { secret, deviceId: c.deviceId || randomB64(8), partners: {}, lastId: null, lastPollAt: null, lastSentAt: 0 });
+  await queue(async () => {
+    const c = (await connection()) || {};
+    if (c.secret === secret) { await saveConnection({ hallo: true }); return; }   // schon gekoppelt, nur noch einmal gescannt
+    await kv.set(GESENDET, {});
+    await kv.set('verbindung', {
+      secret, deviceId: c.deviceId || randomB64(8), nr: c.nr || 0, app: APP_VERSION, partners: {}, geraete: {}, lastId: null, lastPollAt: null,
+      hallo: true, joining: true, ...(c.secret ? { alt: { secret: c.secret, at: Date.now() } } : {}),
+    });
+  });
   derived = null;
-  await syncNow();   // holt Vorhandenes, schickt eigenen Stand und bittet um den der anderen
+  await syncNow({ deep: true, manual: true });   // holt Vorhandenes, schickt eigenen Stand und bittet um den der anderen
 }
 
 export async function unpair() {
   const c = await connection();
-  await kv.set('verbindung', c?.deviceId ? { deviceId: c.deviceId } : null);
+  await kv.set('verbindung', c?.deviceId ? { deviceId: c.deviceId, nr: c.nr || 0 } : null);
+  await kv.set(GESENDET, {});
   emit('verbindung:changed', null);
 }
 
@@ -238,7 +443,27 @@ async function launch() {
   start();
 }
 
+/** Eigenen kompletten Stand sofort schicken und ablegen. */
+async function sendFull() {
+  return queue(async () => {
+    try { await sendState({ full: true }); await deposit(); return {}; }
+    catch (err) { return { error: err instanceof TypeError ? 'offline' : String(err.message || err) }; }
+  });
+}
+
 // ---------- Seite ----------
+export const errorText = (e) => (e === 'offline' ? 'Gerade offline' : /429/.test(e) ? 'Der Nachrichtendienst ist gerade ausgelastet – gleich nochmal' : e);
+
+/** [CSS-Klasse, Überschrift, Erklärung] zum Abgleich-Zustand. */
+export function statusText(st) {
+  const names = st.peers.map((p) => p.name || 'dem anderen Handy').join(', ');
+  if (st.outdated.length) return ['warn', 'Unterschiedliche App-Versionen', `${st.outdated.join(', ')}: Mathub dort öffnen und bei „Neue Version verfügbar“ auf „Aktualisieren“ tippen.`];
+  if (!st.peers.length) return ['warn', 'Noch keine Rückmeldung', 'Mathub auf dem anderen Handy öffnen und dort ggf. „Aktualisieren“ antippen.'];
+  if (st.same) return ['ok', 'Gleicher Stand', `Alles stimmt mit ${names} überein – per Prüfsumme verglichen.`];
+  const p = st.peers.find((x) => !x.same);
+  return ['warn', 'Noch nicht gleich', `Gleicht sich ab, sobald ${p?.name || 'das andere Handy'} Mathub wieder öffnet.`];
+}
+
 function ago(t) {
   if (!t) return 'noch nie';
   const s = Math.round((Date.now() - t) / 1000);
@@ -257,18 +482,22 @@ async function render(el, ctx) {
     eyebrow: 'Automatisch teilen',
     actions: h('a', { class: 'icon-btn', href: '#/filme', 'aria-label': 'Zurück' }, icon('x')),
   }));
-  const partners = Object.values(c?.partners || {});
+  const partners = [...new Set(Object.values(c?.partners || {}).filter(Boolean))];
   if (c?.secret) {
+    const st = await syncStatus();
+    const [cls, head, sub] = statusText(st);
     el.append(card(partners.length ? `Verbunden mit ${partners.join(', ')}` : 'Bereit – warte auf das andere Handy', { iconName: 'share', cls: 'conn-card' },
-      h('p', { class: 'small muted' }, partners.length
-        ? 'Filme, Bewertungen, gegessene Rezepte und „Heute Abend“ werden automatisch abgeglichen – verschlüsselt, ohne Konto.'
-        : 'Lass die andere Person den QR-Code unten mit der Handy-Kamera scannen.'),
+      partners.length ? h('div', { class: `conn-state ${cls}` }, h('span', { class: 'sync-dot' }), h('div', null, h('strong', null, head), h('div', { class: 'small muted' }, sub)))
+        : h('p', { class: 'small muted' }, 'Lass die andere Person den QR-Code unten mit der Handy-Kamera scannen.'),
       h('div', { class: 'kv-list small' },
-        h('div', null, h('span', { class: 'muted' }, 'Zuletzt abgeglichen'), h('span', null, ago(c.lastPollAt))),
-        c.lastError ? h('div', null, h('span', { class: 'muted' }, 'Hinweis'), h('span', null, c.lastError === 'offline' ? 'gerade offline' : c.lastError)) : null),
+        h('div', null, h('span', { class: 'muted' }, 'Zuletzt nachgesehen'), h('span', null, ago(c.lastPollAt))),
+        st.peers.map((p) => h('div', null, h('span', { class: 'muted' }, `${p.name || 'Anderes Handy'} war da`), h('span', null, `${ago(p.seen)}${p.app ? ` · v${p.app}` : ''}`))),
+        h('div', null, h('span', { class: 'muted' }, 'Version auf diesem Handy'), h('span', null, `v${APP_VERSION}`)),
+        c.lastError ? h('div', null, h('span', { class: 'muted' }, 'Hinweis'), h('span', null, errorText(c.lastError))) : null),
+      st.sameName ? h('div', { class: 'banner small' }, icon('info'), h('span', null, `Beide Handys heißen „${me()}“. Bewertungen und Zettel zählen dann als eine Person – gib einem Handy unter Einstellungen → Profil einen anderen Namen.`)) : null,
       h('div', { class: 'btn-row' },
-        h('button', { class: 'btn', onclick: async () => { toast('Gleiche ab …'); await syncNow(); ctx.refresh(); } }, icon('refresh', 16), ' Jetzt abgleichen'),
-        h('button', { class: 'btn', onclick: async () => { await sendState({ full: true }); toast('Kompletter Stand gesendet'); } }, 'Alles senden'))));
+        h('button', { class: 'btn btn-primary', onclick: async (e) => { await runSync(e.currentTarget); ctx.refresh(); } }, icon('refresh', 16), ' Stand holen'),
+        h('button', { class: 'btn', onclick: async () => { const r = await sendFull(); toast(r.error ? errorText(r.error) : 'Kompletter Stand gesendet'); } }, 'Alles senden'))));
   }
   const link = await createPairing();
   el.append(card(c?.secret ? 'Weiteres Handy koppeln' : 'Handy koppeln', { iconName: 'plus' },
@@ -287,7 +516,7 @@ async function render(el, ctx) {
     h('p', { class: 'small muted' }, 'Der Code ist euer gemeinsamer Schlüssel – nur damit lassen sich eure Daten lesen. Gebt ihn nur Personen, mit denen ihr teilen wollt.')));
   el.append(h('a', { class: 'btn block', href: '#/teilen' }, '💬 Stattdessen per WhatsApp teilen'));
   el.append(card('So funktioniert’s', { iconName: 'info' },
-    h('p', { class: 'small muted' }, 'Änderungen laufen verschlüsselt über ntfy.sh, einen kostenlosen, quelloffenen Nachrichtendienst ohne Anmeldung. Er sieht nur Datensalat. Nachrichten bleiben dort etwa 12 Stunden – war ein Handy länger offline, schicken sich die Apps beim nächsten Öffnen automatisch den kompletten Stand.'),
+    h('p', { class: 'small muted' }, 'Änderungen laufen verschlüsselt über ntfy.sh, einen kostenlosen, quelloffenen Nachrichtendienst ohne Anmeldung. Er sieht nur Datensalat. Beim Verlassen der App legt jedes Handy außerdem seinen kompletten Stand verschlüsselt dort ab (bis zu 3½ Tage). So holt sich das andere alles, auch wenn ihr Mathub nie gleichzeitig offen habt. Eine Prüfsumme zeigt, ob beide wirklich gleich sind.'),
     c?.secret ? h('button', {
       class: 'btn btn-danger',
       onclick: async () => {

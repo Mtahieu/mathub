@@ -10,6 +10,7 @@ import { registerModule } from '../../core/registry.js';
 import { on } from '../../core/events.js';
 import { parseHash } from '../../core/router.js';
 import { items } from '../../core/db.js';
+import { changedOnly } from '../../core/merge.js';
 import { today, formatDate } from '../../core/dates.js';
 import { h, icon, card, pageHeader, openSheet, toast, textInput, textarea, field, confirmDialog, emptyState } from '../../core/ui.js';
 import { me } from '../freizeit/filme-store.js';
@@ -68,11 +69,13 @@ async function save(rec) {
   return items.put(out);
 }
 const randomId = () => 'unternehmung:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+/** Neueste Fassung – das andere Handy kann sie geändert haben, während hier ein Fenster offen war. */
+const current = async (u) => { const it = await items.get(u.id); return it && !it.deleted ? it : u; };
 async function remove(u) {
   await save({ id: u.id, title: u.title, createdAt: u.createdAt, deleted: true });
 }
 async function setDone(u, done) {
-  await save({ ...u, done, doneAt: done ? (u.doneAt || today()) : null });
+  await save({ ...(await current(u)), done, doneAt: done ? (u.doneAt || today()) : null });
 }
 
 // ---------- Ansichten ----------
@@ -101,7 +104,8 @@ function openEditor(u, ctx) {
       h('button', { class: 'btn btn-primary', onclick: async () => {
         const t = title.value.trim();
         if (!t) { toast('Bitte einen Titel eingeben'); return; }
-        await save({ ...(u || { id: randomId(), done: false }), title: t, emoji: emoji.value.trim() || CATS[cat].emoji, cat, note: note.value.trim() || null });
+        const next = { title: t, emoji: emoji.value.trim() || CATS[cat].emoji, cat, note: note.value.trim() || null };
+        await save(u ? { ...(await current(u)), ...changedOnly(u, next) } : { id: randomId(), done: false, ...next });
         sheet.close(); toast(u ? 'Gespeichert' : 'Auf die Liste gesetzt'); ctx.refresh();
       } }, 'Speichern'),
     ],

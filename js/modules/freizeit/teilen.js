@@ -6,8 +6,8 @@
 // Empfänger: tippt den Link in WhatsApp an → Mathub öffnet sich und übernimmt alles automatisch.
 //
 // Inhalt: vollständige Datensätze (Filme inkl. Lösch-Markierungen, Rezept-Bewertungen, gegessene Rezepte,
-// geteilte Werte wie „Heute Abend“). Neue Felder sind automatisch dabei. Zusammenführen: pro Datensatz
-// gewinnt der neuere (updatedAt). Standard: nur Änderungen seit dem letzten Teilen; „Alles senden“ für Neue.
+// geteilte Werte wie „Heute Abend“). Neue Felder sind automatisch dabei. Zusammenführen: Feld für Feld,
+// bei demselben Feld gewinnt die spätere Änderung (core/merge.js). Standard: nur Änderungen seit dem letzten Teilen; „Alles senden“ für Neue.
 //
 // kv 'teilen'  {phone, lastSharedAt, pending}  – pending = Anzahl ungeteilter Änderungen
 
@@ -17,6 +17,8 @@ import { emit, on } from '../../core/events.js';
 import { getSettingsSync, updateSettings } from '../../core/settings.js';
 import { h, icon, card, pageHeader, field, textInput, toast } from '../../core/ui.js';
 import { allFilms, getSharedRecord, setShared, seedOnce, me, SHARED_KV, EXTRA_SYNC_KINDS } from './filme-store.js';
+import { collect } from './stand.js';
+import { canon, mergeRecords } from '../../core/merge.js';
 import { renameRatings } from '../fitness/ratings.js';
 
 const APP = 'mathub';
@@ -66,19 +68,21 @@ async function decode(code) {
 // ---------- Paket bauen ----------
 const ts = (r) => Number(r?.updatedAt) || 0;
 
-/** zettelSince: beim kompletten Stand nur Zettel ab hier mitschicken (das Zettelglas wächst über Jahre). */
-export async function buildPayload({ since = 0, zettelSince = 0 } = {}) {
-  await seedOnce();
-  const newer = (r) => ts(r) > since;
-  const films = (await allFilms({ withDeleted: true })).filter(newer);
-  const extra = {};
-  for (const kind of EXTRA_SYNC_KINDS) {
-    const list = (await items.all(kind)).filter((r) => newer(r) && (kind !== 'zettel' || ts(r) > zettelSince));
-    if (list.length) extra[kind] = list;
+/** Paket aus einer Liste von collect()-Einträgen. */
+export function payloadOf(list, at = Date.now()) {
+  const p = { a: APP, v: PAYLOAD_VERSION, from: me(), at, films: [], items: {}, shared: {} };
+  for (const x of list) {
+    if (x.kind === 'film') p.films.push(x.rec);
+    else if (x.kind === 'kv') p.shared[x.key] = x.rec;
+    else (p.items[x.kind] ||= []).push(x.rec);
   }
-  const shared = {};
-  for (const k of SHARED_KV) { const r = await getSharedRecord(k); if (r && newer(r)) shared[k] = r; }
-  return { a: APP, v: PAYLOAD_VERSION, from: me(), at: Date.now(), films, items: extra, shared };
+  return p;
+}
+
+/** Alle Änderungen seit einem Zeitpunkt (für WhatsApp). */
+export async function buildPayload({ since = 0 } = {}) {
+  const at = Date.now() - 1;   // vor dem Lesen: was währenddessen dazukommt, geht beim nächsten Mal mit
+  return payloadOf((await collect()).filter((x) => !since || ts(x.rec) > since), at);
 }
 
 export function summarize(p) {
@@ -128,46 +132,91 @@ export async function shareNow({ full = false } = {}) {
 // ---------- Übernehmen ----------
 const normTitle = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').trim();
 
-/** Pro id gewinnt der neuere Datensatz. */
+/** Geteilte Einzelwerte („Heute Abend“): der neuere gewinnt; bei gleicher Zeit entscheidet der Inhalt – überall gleich. */
 function newerWins(local, incoming) {
-  return !local || ts(incoming) > ts(local);
+  if (!local) return true;
+  if (ts(incoming) !== ts(local)) return ts(incoming) > ts(local);
+  return canon(incoming) > canon(local);
 }
 
-/** Gleiche Filme mit verschiedener id (Katalogfilm oder gleicher Titel) zu einem zusammenfassen. */
-async function dedupeFilms() {
-  const alive = await allFilms();
+const filmKey = (f) => (f.catalogId ? 'c:' + f.catalogId : 't:' + normTitle(f.title));
+
+/**
+ * Gleiche Filme mit verschiedener id (Katalogfilm oder gleicher Titel) zu einem zusammenfassen.
+ * Welcher bleibt, hängt nur von createdAt/id ab, nicht von der letzten Änderung: So wählen beide Handys denselben,
+ * und nie löschen sich beide gegenseitig weg. oldPeer: Gegenüber hat eine App vor 0.36, die den zuletzt geänderten behält.
+ */
+async function dedupeFilms({ oldPeer = false } = {}) {
+  const all = await allFilms({ withDeleted: true });
   const groups = new Map();
-  for (const f of alive) {
-    const key = f.catalogId ? 'c:' + f.catalogId : 't:' + normTitle(f.title);
-    (groups.get(key) || groups.set(key, []).get(key)).push(f);
+  for (const f of all) if (!f.deleted) (groups.get(filmKey(f)) || groups.set(filmKey(f), []).get(filmKey(f))).push(f);
+  const src = { source: 'import' };
+  const merged = new Map();   // weggefallene id → id des Films, der bleibt
+  for (const [key, list] of groups) {
+    const byAge = [...list].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || (a.id < b.id ? -1 : 1));
+    const newest = [...list].sort((a, b) => ts(b) - ts(a) || (a.id < b.id ? -1 : 1))[0];
+    const keep = oldPeer ? newest : byAge[0];
+    // Früher (bis 0.35) weggeräumte Doppelte haben kein mergedInto und kein updatedBy – ihre Bewertungen nachholen
+    for (const f of all) if (f.deleted && (f.mergedInto || !f.updatedBy) && filmKey(f) === key) merged.set(f.id, keep.id);
+    if (list.length < 2) continue;
+    const at = Math.max(...list.map(ts)) + 1;
+    const watched = list.find((x) => x.watched);
+    const out = { ...newest, id: keep.id, createdAt: keep.createdAt, updatedAt: ts(keep), ...(watched ? { watched: true, watchedAt: newest.watched ? newest.watchedAt : watched.watchedAt } : {}) };
+    if (canon(out) !== canon(keep)) await items.putRaw({ ...out, updatedAt: at }, src);
+    for (const d of list) {
+      if (d.id === keep.id) continue;
+      await items.putRaw({ id: d.id, kind: 'film', catalogId: d.catalogId, title: d.title, deleted: true, mergedInto: keep.id, createdAt: d.createdAt, updatedAt: at }, src);
+      merged.set(d.id, keep.id);
+    }
+  }
+  if (!merged.size) return;
+  // Bewertungen und „Heute Abend“ ziehen zum verbleibenden Film um
+  for (const r of await items.all('rating')) {
+    const to = !r.deleted && r.user && r.key?.startsWith('film:') && merged.get(r.key.slice(5));
+    if (!to) continue;
+    const moved = { ...r, id: `rating:film:${to}@${r.user}`, key: 'film:' + to };
+    await items.putRaw(moved, { ...src, merge: mergeRecords });
+    await items.putRaw({ id: r.id, kind: 'rating', key: r.key, user: r.user, name: r.name, deleted: true, createdAt: r.createdAt, updatedAt: ts(r) + 1 }, src);
+  }
+  const t = await getSharedRecord('filme:heute');
+  if (merged.has(t?.value?.filmId)) await setShared('filme:heute', null, { ...src, record: { ...t, value: { ...t.value, filmId: merged.get(t.value.filmId) }, updatedAt: ts(t) + 1 } });
+}
+
+/** Beide haben dasselbe eingetragen („Hafermilch“, „Bouldern“) → der ältere Eintrag bleibt, Notizen kommen zusammen. */
+async function dedupeByText(kind, textOf) {
+  const groups = new Map();
+  for (const r of await items.all(kind)) {
+    const key = !r.deleted && normTitle(textOf(r) || '');
+    if (key) (groups.get(key) || groups.set(key, []).get(key)).push(r);
   }
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    list.sort((a, b) => ts(b) - ts(a) || (a.id < b.id ? -1 : 1));
-    const [keep, ...dups] = list;
-    const watched = list.find((x) => x.watched);
-    if (watched && !keep.watched) await items.putRaw({ ...keep, watched: true, watchedAt: watched.watchedAt, updatedAt: Date.now() }, { source: 'import' });
-    for (const d of dups) await items.putRaw({ id: d.id, kind: 'film', catalogId: d.catalogId, title: d.title, deleted: true, createdAt: d.createdAt, updatedAt: Date.now() }, { source: 'import' });
+    const [keep, ...dups] = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || (a.id < b.id ? -1 : 1));
+    const at = Math.max(...list.map(ts)) + 1;
+    const note = [...new Set(list.map((x) => x.note).filter(Boolean))].join('\n');
+    if (note && note !== keep.note) await items.putRaw({ ...keep, note, updatedAt: at }, { source: 'import' });
+    for (const d of dups) await items.putRaw({ id: d.id, kind, ...(d.type ? { type: d.type, text: d.text } : { title: d.title }), deleted: true, createdAt: d.createdAt, updatedAt: at }, { source: 'import' });
   }
 }
 
-export async function importPayload(p) {
+export async function importPayload(p, { oldPeer = false } = {}) {
   if (p?.a !== APP || !Array.isArray(p.films)) throw new Error('Das ist kein Mathub-Link.');
   await seedOnce();
   let changed = 0;
   const apply = async (rec, kind) => {
     if (!rec?.id) return;
-    const local = await items.get(rec.id);
-    if (newerWins(local, rec)) { await items.putRaw({ ...rec, kind }, { source: 'import' }); changed++; }
+    if (await items.putRaw({ ...rec, kind }, { source: 'import', merge: mergeRecords })) changed++;
   };
   for (const f of p.films) await apply(f, 'film');
   for (const kind of EXTRA_SYNC_KINDS) for (const r of p.items?.[kind] || []) await apply(r, kind);
   for (const [k, rec] of Object.entries(p.shared || {})) {
-    if (!SHARED_KV.includes(k)) continue;
-    const local = await getSharedRecord(k);
-    if (!local || ts(rec) > ts(local)) { await setShared(k, null, { source: 'import', record: rec }); changed++; }
+    if (!SHARED_KV.includes(k) || !rec) continue;
+    if (newerWins(await getSharedRecord(k), rec)) { await setShared(k, null, { source: 'import', record: rec }); changed++; }
   }
-  await dedupeFilms();
+  await dedupeFilms({ oldPeer });
+  await dedupeByText('unternehmung', (u) => !u.done && u.title);
+  const ticked = new Set((await items.all('einkauf')).filter((x) => x.type === 'haken' && !x.deleted).map((x) => x.zid));
+  await dedupeByText('einkauf', (x) => x.type === 'eigen' && !ticked.has('eigen:' + x.id.slice(10)) && x.text);
   emit('teilen:import', { changed, from: p.from });
   return { changed, from: p.from || 'jemandem' };
 }

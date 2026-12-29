@@ -620,7 +620,16 @@ details.measures[open] summary { margin-bottom: 10px; }
 
 /* ---------- Startseite ---------- */
 .view-inner.home { gap: 16px; }
-.home-hero { margin-top: 2vh; display: flex; flex-direction: column; gap: 4px; }
+.home-hero { margin-top: 2vh; display: flex; flex-direction: column; gap: 4px; position: relative; padding-right: 52px; }
+/* Sync-Knopf mit Zustandspunkt (sync-knopf.js) */
+.sync-btn { position: absolute; top: -8px; right: -6px; color: var(--muted); }
+.sync-dot { width: 10px; height: 10px; border-radius: 50%; background: #e8a33d; flex: none; }
+.sync-btn .sync-dot { position: absolute; right: 7px; bottom: 8px; box-shadow: 0 0 0 2px var(--bg); }
+.sync-btn[data-state=ok] .sync-dot, .conn-state.ok .sync-dot { background: #3fb971; }
+.syncing svg { animation: sync-spin .9s linear infinite; }
+@keyframes sync-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .syncing svg { animation-duration: 3s; } }
+.conn-state { display: flex; gap: 10px; align-items: baseline; }
 .home-hero .eyebrow { text-transform: capitalize; }
 .home-greet { font-size: clamp(1.8rem, 8vw, 2.4rem); line-height: 1.08; letter-spacing: -.03em; }
 .home-sub { margin: 0; color: var(--muted); font-size: 1.02rem; }
