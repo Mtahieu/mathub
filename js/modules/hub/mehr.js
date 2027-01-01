@@ -3,11 +3,12 @@
 
 import { registerModule } from '../../core/registry.js';
 import { h, icon, card, pageHeader, segmented, emptyState } from '../../core/ui.js';
+import { buildHash } from '../../core/router.js';
 import { loadRatings, scoreBadge, userKey } from '../fitness/ratings.js';
 import { allFilms, me } from '../freizeit/filme-store.js';
 import { GENRES } from '../freizeit/filme-data.js';
 import { poster } from '../freizeit/filme.js';
-import { RECIPES, recipeById, CUISINES } from '../fitness/food-data.js';
+import { RECIPES, recipeById, CUISINES, MEALS } from '../fitness/food-data.js';
 import { recipeImage } from '../fitness/kochen.js';
 import { eatenIndex } from '../fitness/rezept-log.js';
 
@@ -118,12 +119,24 @@ export function places(list, key) {
 const missing = (x, persons) => persons.filter((p) => !x.list.some((r) => r.user === p.user));
 
 // ---------- Bestenliste ----------
+/**
+ * Filter je Liste – eine Zeile Chips pro Eintrag, mehrere Zeilen gelten zusammen. Neuer Filter → hier ergänzen.
+ * param = Name in der Adresse (#/bestenliste?g=horror), of = Werte eines Eintrags. Plätze zählen innerhalb der Auswahl.
+ */
+const FILTERS = {
+  filme: [{ param: 'g', all: 'Alle Genres', labels: GENRES, of: (x) => x.film.genres || [] }],
+  rezepte: [
+    { param: 'm', all: 'Jede Mahlzeit', labels: MEALS, of: (x) => x.recipe.meals || [] },
+    { param: 'k', all: 'Alle Küchen', labels: CUISINES, of: (x) => [x.recipe.cuisine] },
+  ],
+};
+
 async function renderBest(el, ctx) {
   const what = ctx.query.was === 'rezepte' ? 'rezepte' : 'filme';
   const who = ctx.query.wer || '';
   el.append(pageHeader('Bestenliste', { eyebrow: 'Mehr', actions: h('a', { class: 'icon-btn', href: '#/mehr', 'aria-label': 'Zurück' }, icon('x')) }));
   el.append(segmented([{ value: 'filme', label: '🎬 Filme' }, { value: 'rezepte', label: '🍽 Rezepte' }], what,
-    (v) => ctx.navigate('/bestenliste', { was: v === 'filme' ? undefined : v, wer: who || undefined }, { replace: true })));
+    (v) => ctx.navigate('/bestenliste', { ...ctx.query, was: v === 'filme' ? undefined : v }, { replace: true })));
 
   const all = (await rankings())[what === 'filme' ? 'films' : 'recipes'];
   const persons = people(all);
@@ -140,7 +153,7 @@ async function renderBest(el, ctx) {
     el.append(h('div', { class: 'chips best-who' },
       [{ user: '', name: 'Ø Alle' }, ...persons].map((p) => h('button', {
         type: 'button', class: 'chip' + (p.user === who ? ' active' : ''),
-        onclick: () => ctx.navigate('/bestenliste', { was: what === 'filme' ? undefined : what, wer: p.user || undefined }, { replace: true }),
+        onclick: () => ctx.navigate('/bestenliste', { ...ctx.query, wer: p.user || undefined }, { replace: true }),
       }, p.user && p.user === userKey(me()) ? `${p.name} (ich)` : p.name))));
   }
   // Auswertungen zuerst – danach Treppchen und Liste
@@ -156,6 +169,49 @@ async function renderBest(el, ctx) {
     el.append(card(null, {}, emptyState(`${persons.find((p) => p.user === who)?.name || 'Diese Person'} hat hier noch nichts bewertet.`)));
     return;
   }
+
+  // Filter: tauscht nur Treppchen und Liste aus (kein Neuaufbau der Seite, damit sie nicht nach oben springt).
+  const filters = FILTERS[what];
+  const active = (f) => (Object.hasOwn(f.labels, ctx.query[f.param] || '') ? ctx.query[f.param] : null);
+  const matches = (x, except) => filters.every((f) => f === except || !active(f) || f.of(x).includes(active(f)));
+  const rows = filters.map(() => h('div', { class: 'chips scroll best-filter' }));
+  const out = h('div', { class: 'best-out' });
+  const setFilter = (patch) => {
+    Object.assign(ctx.query, patch);   // dieselbe Abfrage nutzt ctx.refresh() – der Filter übersteht den Abgleich
+    history.replaceState(null, '', buildHash('/bestenliste', ctx.query));
+    draw();
+  };
+  const draw = () => {
+    filters.forEach((f, i) => {
+      const cur = active(f);
+      const pool = scored.filter((x) => matches(x, f));   // Anzahl passend zu den anderen Filtern
+      const options = Object.keys(f.labels).map((k) => ({ k, n: pool.filter((x) => f.of(x).includes(k)).length })).filter((o) => o.n || o.k === cur);
+      const left = rows[i].scrollLeft;
+      rows[i].hidden = options.length < 2 && !cur;
+      rows[i].replaceChildren(...[{ k: null, n: pool.length }, ...options].map(({ k, n }) => h('button', {
+        type: 'button', class: 'chip' + (k === cur ? ' active' : ''), 'aria-pressed': String(k === cur),
+        onclick: () => setFilter({ [f.param]: k || undefined }),
+      }, k ? f.labels[k] : f.all, h('span', { class: 'chip-n' }, String(n)))));
+      rows[i].scrollLeft = left;
+    });
+    const shown = scored.filter((x) => matches(x));
+    out.replaceChildren(...(shown.length ? ranking(shown, { who, persons, mine, raters }) : [card(null, {}, emptyState('Mit diesem Filter ist noch nichts bewertet.',
+      h('button', { class: 'btn', onclick: () => setFilter(Object.fromEntries(filters.map((f) => [f.param, undefined]))) }, 'Filter zurücksetzen')))]));
+  };
+  draw();
+  el.append(...rows, out);
+  // Beim Öffnen mit Filter (z. B. zurück vom Film): gewählten Chip ins Bild holen
+  requestAnimationFrame(() => rows.forEach((r) => {
+    const c = r.querySelector('.chip.active');
+    if (!c || c === r.firstChild) return;
+    const [cr, rr] = [c.getBoundingClientRect(), r.getBoundingClientRect()];
+    r.scrollLeft += cr.left + cr.width / 2 - rr.left - rr.width / 2;
+  }));
+}
+
+/** Siegertreppchen, Plätze dahinter und Hinweis zur Reihenfolge – als Liste von Elementen. */
+function ranking(scored, { who, persons, mine, raters }) {
+  const els = [];
   const place = places(scored, (x) => x.rank);
 
   const pic = (x, size) => (x.film ? poster(x.film, size === 'lg' ? 'md' : 'sm') : recipeImage(x.recipe, { size: size === 'lg' ? 'sm' : 'xs' }));
@@ -165,7 +221,7 @@ async function renderBest(el, ctx) {
   // Siegertreppchen
   const podium = scored.slice(0, 3);
   const order = podium.length === 3 ? [podium[1], podium[0], podium[2]] : podium;
-  el.append(h('div', { class: 'podium' }, order.map((x) => {
+  els.push(h('div', { class: 'podium' }, order.map((x) => {
     const i = scored.indexOf(x);
     return h('a', { class: `podium-step p${i + 1}`, href: href(x) },
       h('div', { class: 'podium-pic' }, pic(x, 'lg'), h('span', { class: 'podium-medal' }, ['🥇', '🥈', '🥉'][place[i] - 1])),
@@ -175,7 +231,7 @@ async function renderBest(el, ctx) {
 
   const rest = scored.slice(3);
   if (rest.length) {
-    el.append(card(null, {}, h('ol', { class: 'list best-list', start: 4 }, rest.map((x, i) => h('li', null, h('a', { class: 'list-item', href: href(x) },
+    els.push(card(null, {}, h('ol', { class: 'list best-list', start: 4 }, rest.map((x, i) => h('li', null, h('a', { class: 'list-item', href: href(x) },
       h('span', { class: 'best-rank' }, String(place[i + 3])),
       pic(x, 'sm'),
       h('span', { class: 'list-main' }, h('span', { class: 'list-title' }, x.title),
@@ -184,8 +240,9 @@ async function renderBest(el, ctx) {
       scoreBadge(x.val, who ? {} : x)))))));
   }
   if (!who && persons.length > 1 && scored.some((x) => x.count < raters)) {
-    el.append(h('p', { class: 'small muted best-note' }, 'Reihenfolge: Ø aller Wertungen – wer erst von einer Person bewertet ist, rückt ein Stück zur Mitte, bis alle bewertet haben.'));
+    els.push(h('p', { class: 'small muted best-note' }, 'Reihenfolge: Ø aller Wertungen – wer erst von einer Person bewertet ist, rückt ein Stück zur Mitte, bis alle bewertet haben.'));
   }
+  return els;
 }
 
 /** Was sollte ich noch bewerten? Filme: gesehen, aber ohne meine Wertung · Rezepte: gegessen oder von anderen bewertet. */

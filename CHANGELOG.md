@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.39.0 – 2027-01-01
+
+- **Bestenliste filtern:** Über dem Treppchen lassen sich Filme nach Genre filtern, Rezepte nach Mahlzeit und Küche (auch beides zusammen). Die Zahl am Filter zeigt, wie viele bewertete Einträge es dort gibt.
+- **Eigenes Treppchen je Filter:** Die Plätze zählen innerhalb der Auswahl, also euer bester Horrorfilm oder euer bestes Frühstück. Das geht für „Ø Alle“ und für jede Person einzeln.
+- Der Filter bleibt, wenn ihr einen Film oder ein Rezept öffnet und zurückgeht.
+
 ## 0.38.1 – 2026-12-29
 
 - Knöpfe unter „Handys verbinden“ reagieren zuverlässig, auch während Mathub nach dem anderen Handy sucht.
